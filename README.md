@@ -85,7 +85,9 @@ server.js            servidor HTTP e WebSocket (juiz da partida em rede)
 test.js              testes de física e regras (npm test)
 public/
   index.html         interface e menu
-  main.js            controles, câmera, sons e modos de jogo
+  main.js            controles, câmera e modos de jogo
+  sound.js           sons (gravações + sintetizados)
+  sounds/            gravações de SURAJ KISPOTTA, Pool And Billiards SFX (CC0)
   scene.js           cena 3D (Three.js)
   bot-worker.js      roda o bot fora da thread principal
   shared/physics.js  física

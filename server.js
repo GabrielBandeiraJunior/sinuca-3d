@@ -10,7 +10,7 @@ import { newState, place, playShot, cloneState, validShot } from './public/share
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = Number(process.env.PORT) || 3000;
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.wav': 'audio/wav' };
 
 const server = http.createServer(async (req, res) => {
   const url = req.url.split('?')[0];

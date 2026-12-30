@@ -18,6 +18,16 @@
   #power { right: 14px; bottom: 14px; width: 18px; height: 180px; padding: 4px; display: flex; align-items: flex-end; }
   #fill { width: 100%; height: 0; background: linear-gradient(#e63946, #ffd166, #06d6a0); border-radius: 5px; }
   #help { right: 14px; top: 10px; font-size: 12px; line-height: 1.6; max-width: 250px; }
+  .side { top: 45%; transform: translateY(-50%); width: 92px; text-align: center; opacity: .65; }
+  .side.on { opacity: 1; outline: 2px solid #ffd166; }
+  #side0 { left: 14px; }
+  #side1 { right: 14px; }
+  .side b { display: block; font-size: 13px; }
+  .side small { display: block; color: #9aa; margin: 8px 0 4px; }
+  .balls { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 24px; }
+  .mini { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset -3px -4px 6px rgba(0,0,0,.4); }
+  .mini i { font: 700 9px system-ui; font-style: normal; color: #111; background: #f6f1e4; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center; }
+  .balls.out .mini { opacity: .55; }
   #menu { inset: 0; border-radius: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(6, 8, 10, .85); }
   button { font: inherit; background: #1d6b45; color: #fff; border: 0; border-radius: 8px; padding: 10px 22px; cursor: pointer; }
   #menu button { width: 280px; }
@@ -27,6 +37,7 @@
 </head>
 <body>
 <div id="hud" class="box"><span class="p" id="p0"></span><span class="p" id="p1"></span><div id="msg"></div><button id="again">Jogar de novo</button></div>
+<div id="side0" class="box side"></div><div id="side1" class="box side"></div>
 <div id="help" class="box">
   <b>Botão direito</b>: girar a mira / câmera (<b>Shift</b>: ajuste fino)<br>
   <b>A / D</b>: mira milimétrica<br>

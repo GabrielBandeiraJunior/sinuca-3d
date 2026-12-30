@@ -61,10 +61,10 @@ const dark = mat(0x050505, 0.9);
 // pano, caçapas e linha de saída
 mesh(new THREE.BoxGeometry(TABLE.L + 0.14, 0.03, TABLE.W + 0.14), clothMat, 0, -0.015, 0);
 for (const p of POCKETS) {
-  mesh(new THREE.CircleGeometry(p.r * 0.92, 32).rotateX(-Math.PI / 2), dark, p.x, 0.0006, p.z);
+  mesh(new THREE.CircleGeometry(p.r, 32).rotateX(-Math.PI / 2), dark, p.x, 0.0006, p.z);
   // aro só do lado de fora, para não invadir o caminho das bolas
   const out = Math.atan2(Math.sign(p.z), Math.sign(p.x));
-  mesh(new THREE.TorusGeometry(p.r * 0.96, 0.008, 10, 32, Math.PI).rotateZ(out - Math.PI / 2).rotateX(Math.PI / 2), mat(0x1a1a1a, 0.4), p.x, 0.04, p.z, true);
+  mesh(new THREE.TorusGeometry(p.r, 0.007, 10, 32, Math.PI).rotateZ(out - Math.PI / 2).rotateX(Math.PI / 2), mat(0x1a1a1a, 0.4), p.x, 0.043, p.z, true);
 }
 mesh(new THREE.PlaneGeometry(0.004, TABLE.W).rotateX(-Math.PI / 2), mat(0xbfd8cc, 0.9, { transparent: true, opacity: 0.5 }), -TABLE.L / 4, 0.0004, 0);
 
@@ -85,20 +85,46 @@ const W = 0.055;
 for (const [x1, z1, x2, z2] of CUSHIONS.filter(s => Math.abs(s[0] - s[2]) < 1e-9 || Math.abs(s[1] - s[3]) < 1e-9)) {
   if (Math.abs(z1 - z2) < 1e-9) { // trecho comprido
     const o = Math.sign(z1) * W, mid = Math.abs(x1) < Math.abs(x2) ? [x1, x2] : [x2, x1];
-    const inner = mid[0] - Math.sign(mid[0]) * 0.012, outer = mid[1] + Math.sign(mid[1]) * 0.04;
+    const inner = Math.sign(mid[0]) * 0.0612, outer = Math.sign(mid[1]) * (HL - 0.036);
     cushionShape([mid[0], z1], [mid[1], z1], [outer, z1 + o], [inner, z1 + o]);
   } else {
     const o = Math.sign(x1) * W;
-    cushionShape([x1, z1], [x1, z2], [x1 + o, z2 + Math.sign(z2) * 0.04], [x1 + o, z1 + Math.sign(z1) * 0.04]);
+    cushionShape([x1, z1], [x1, z2], [x1 + o, Math.sign(z2) * (HW - 0.036)], [x1 + o, Math.sign(z1) * (HW - 0.036)]);
   }
 }
 
-// madeira em volta, saia e pés
+// madeira em volta, recortada em cada caçapa
+function woodFrame() {
+  const a = HL + W, b = HW + W; // borda interna, encostada na borracha
+  const mid = POCKETS.find(p => p.x === 0 && p.z > 0), cor = POCKETS.find(p => p.x > 0 && p.z > 0);
+  const arc = (p, from, to) => Array.from({ length: 17 }, (_, i) => {
+    const t = from + (to - from) * i / 16;
+    return [p.x + p.r * Math.cos(t), p.z + p.r * Math.sin(t)];
+  });
+  const th = Math.asin((b - mid.z) / mid.r);
+  const x1 = cor.x - Math.sqrt(cor.r ** 2 - (b - cor.z) ** 2), z2 = cor.z - Math.sqrt(cor.r ** 2 - (a - cor.x) ** 2);
+  // quatro peças iguais em largura, emendadas em 45° no meio das caçapas de canto
+  const a1 = Math.atan2(b - cor.z, x1 - cor.x), a2 = Math.atan2(z2 - cor.z, a - cor.x);
+  const ex = a + 0.11, ez = b + 0.11;
+  const half = [...arc(mid, Math.PI / 2, th), ...arc(cor, a1, Math.PI / 4)]; // meio lado comprido
+  const end = [...arc(cor, Math.PI / 4, a2), [a, 0]]; // meio lado curto
+  const long = [[ex, ez], ...half.slice().reverse(), ...half.slice(1).map(([x, z]) => [-x, z]), [-ex, ez]];
+  const short = [[ex, ez], ...end, ...end.slice(0, -1).reverse().map(([x, z]) => [x, -z]), [ex, -ez]];
+  const grain = turn => { const map = wood.clone(); map.repeat.set(2, 8); map.rotation = turn; return mat(0xffffff, 0.35, { map }); };
+  for (const [pts, material, mirror] of [[long, grain(0), ([x, z]) => [x, -z]], [short, grain(Math.PI / 2), ([x, z]) => [-x, z]]]) {
+    for (const list of [pts, pts.map(mirror)]) {
+      const shape = new THREE.Shape(list.map(([x, z]) => new THREE.Vector2(x, z)));
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.085, bevelEnabled: false }).rotateX(Math.PI / 2);
+      mesh(geo, material, 0, 0.0425, 0, true);
+    }
+  }
+}
+woodFrame();
+
+// saia e pés
 const RW = 0.11, ox = HL + W + RW / 2, oz = HW + W + RW / 2;
 for (const s of [-1, 1]) {
-  mesh(new THREE.BoxGeometry(2 * (HL + W + RW), 0.085, RW), woodMat, 0, 0.0, s * (oz + 0.012), true);
-  mesh(new THREE.BoxGeometry(RW, 0.085, 2 * (HW + W)), woodMat, s * (ox + 0.012), 0.0, 0, true);
-  for (const x of [-0.4, 0.4, -0.8, 0.8]) mesh(new THREE.CircleGeometry(0.008, 4).rotateX(-Math.PI / 2), mat(0xf3ead2, 0.3), x * HL, 0.0432, s * (oz + 0.012));
+  for (const x of [-0.4, 0.4, -0.8, 0.8]) mesh(new THREE.CircleGeometry(0.008, 4).rotateX(-Math.PI / 2), mat(0xf3ead2, 0.3), x * HL, 0.0432, s * oz);
   for (const t of [-1, 1]) mesh(new THREE.CylinderGeometry(0.075, 0.05, 0.7, 20), woodMat, s * (HL), -0.45, t * (HW - 0.02), true);
 }
 mesh(new THREE.BoxGeometry(2 * ox - 0.02, 0.14, 2 * oz - 0.02), mat(0x3a1d0e, 0.5), 0, -0.1, 0, true);

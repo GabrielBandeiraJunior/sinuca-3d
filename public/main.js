@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { renderer, scene, camera, cueStick, setCue, syncBalls, lamp } from './scene.js';
 import { R, step, isMoving } from './shared/physics.js';
+import { initSound, play, rolling } from './sound.js';
 import { newState, place, beginShot, endShot, cloneState, minElevation } from './shared/game.js';
 
 const $ = id => document.getElementById(id);
@@ -15,29 +16,39 @@ const keys = new Set();
 const myTurn = () => mode === 'local' || (mode === 'bot' && state.turn === 0) || (mode === 'lan' && state.turn === seat);
 const canAct = () => mode && !anim && state.winner === null && myTurn() && (mode !== 'lan' || players.every(Boolean));
 
-// ---------- sons ----------
-let audio;
-function click(type, v) {
-  if (!audio) return;
-  const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
-  const [f, len, k] = { ball: [2400, 0.035, 0.22], cushion: [220, 0.09, 0.3], pocket: [110, 0.25, 0.5], cue: [900, 0.05, 0.25], off: [70, 0.3, 0.5] }[type];
-  o.type = type === 'ball' ? 'square' : 'sine';
-  o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f / 2, t + len);
-  g.gain.setValueAtTime(Math.min(1, v / 3) * k + 0.001, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
-  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
-}
-
 // ---------- fluxo da partida ----------
 function playerName(i) {
   if (mode === 'bot') return i ? `Bot (${level.replace('facil', 'fácil').replace('medio', 'médio').replace('dificil', 'difícil')})` : 'Você';
   if (mode === 'lan') return i === seat ? `Jogador ${i + 1} (você)` : `Jogador ${i + 1}`;
   return `Jogador ${i + 1}`;
 }
-function hud() {
+const COLORS = ['', '#f2b807', '#1456c4', '#d62828', '#5a2a8c', '#f26a1b', '#117a3d', '#7a1420', '#111111'];
+function miniBall(n) {
+  const c = COLORS[n > 8 ? n - 8 : n];
+  const bg = n > 8 ? `linear-gradient(#f6f1e4 22%, ${c} 22% 78%, #f6f1e4 78%)` : c;
+  return `<span class="mini" style="background:${bg}"><i>${n}</i></span>`;
+}
+// listas laterais: jogador 1 à esquerda, jogador 2 à direita
+function panels() {
   for (let i = 0; i < 2; i++) {
     const g = state.groups[i];
-    const left = g ? state.balls.filter(b => b.in && (g === 'lisas' ? b.n >= 1 && b.n <= 7 : b.n >= 9)).map(b => b.n) : [];
-    $('p' + i).textContent = `${playerName(i)}: ${g ? `${g} [${left.join(' ') || '8'}]` : 'grupo em aberto'}`;
+    const stripes = g ? g === 'listradas' : i === 1; // grupo em aberto: mostra um conjunto de cada lado
+    const mine = state.balls.filter(b => (stripes ? b.n >= 9 : b.n >= 1 && b.n <= 7));
+    const on = mine.filter(b => b.in).map(b => b.n), out = mine.filter(b => !b.in).map(b => b.n);
+    if (g && !on.length && state.balls[8].in) on.push(8); // só falta a preta
+    const el = $('side' + i);
+    el.className = 'box side' + (state.turn === i ? ' on' : '');
+    el.innerHTML = `<b>${playerName(i)}</b>${g || 'grupo em aberto'}
+      <small>Na mesa (${on.length})</small><div class="balls">${on.map(miniBall).join('')}</div>
+      <small>Encaçapadas (${out.length})</small><div class="balls out">${out.map(miniBall).join('')}</div>`;
+  }
+}
+
+function hud() {
+  panels();
+  for (let i = 0; i < 2; i++) {
+    const g = state.groups[i];
+    $('p' + i).textContent = `${playerName(i)}: ${g || 'grupo em aberto'}`;
     $('p' + i).className = 'p' + (state.turn === i ? ' on' : '');
   }
   let msg = mode === 'bot' ? state.msg.replace('Vez do Jogador 1', 'Sua vez').replace('Vez do Jogador 2', 'Vez do bot').replace('Jogador 1', 'Você').replace('Jogador 2', 'O bot') : state.msg;
@@ -61,7 +72,7 @@ function startShot(shot, from, after) {
   const rec = beginShot(state, shot);
   anim = { rec, after, acc: 0, strike: 0 };
   syncBalls(state.balls);
-  click('cue', shot.power);
+  play(Math.hypot(shot.side, shot.top) > 0.52 ? 'miscue' : 'cue', shot.power * 1.3, state.balls[0].x);
   pull = 0; remoteAim = botAim = null;
   side = top = 0; setElev(0); moveDot();
   hud();
@@ -88,7 +99,7 @@ function askBot() {
 
 function start(m, lv) {
   mode = m; level = lv || level;
-  audio ??= new AudioContext();
+  initSound();
   $('menu').style.display = 'none';
   bot?.terminate(); botAim = anim = null;
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
@@ -199,11 +210,19 @@ function frame(now) {
     anim.acc += dt; anim.strike += dt;
     let n = 0;
     while (anim.acc >= DT && isMoving(state.balls)) {
-      step(state.balls, DT, (type, v, a, b) => { anim.rec.hit(type, v, a, b); if (v > 0.05) click(type, v); });
+      step(state.balls, DT, (type, v, a, b) => { anim.rec.hit(type, v, a, b); if (type === 'pocket' || type === 'off') panels(); if (v > 0.05) play(type, v, a.x); });
       anim.acc -= DT;
       if (++n % 8 === 0) syncBalls(state.balls, DT * 8);
     }
     syncBalls(state.balls, DT * (n % 8));
+    // quique no pano e ruído das bolas rolando
+    let sum = 0;
+    for (const b of state.balls) {
+      if (b.in && anim.vy?.[b.n] < -0.25 && b.vy >= 0) play('slate', -anim.vy[b.n] * 2.5, b.x);
+      (anim.vy ??= [])[b.n] = b.vy;
+      if (b.in && b.y <= R + 1e-4) sum += Math.hypot(b.vx, b.vz);
+    }
+    rolling(isMoving(state.balls) ? sum : 0);
     if (!isMoving(state.balls)) finishShot();
   }
 
