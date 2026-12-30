@@ -19,11 +19,37 @@ for (const [label, obj, key, min = 0, max = 1.5] of sliders) {
 // versão no menu; avisa quando há uma mais nova publicada
 const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 new EventSource('/alive'); // enquanto a página está aberta, o servidor fica no ar
-fetch('/version').then(r => r.json()).then(({ version, latest, friend }) => {
+fetch('/version').then(r => r.json()).then(({ version, latest, friend, canUpdate }) => {
   if (friend) document.getElementById('friend').textContent = `Seu amigo entra por: ${friend}`;
   const update = latest && newer(latest, version);
+  document.getElementById('version').dataset.old = version;
   document.getElementById('version').textContent = update ? `Versão ${version}. Há uma nova: ${latest}` : `Versão ${version}`;
   document.getElementById('update').className = update ? 'new' : '';
+  if (canUpdate) autoUpdate(update && latest);
 }).catch(() => {});
+
+// no .exe o botão atualiza o próprio jogo, sem fechar a janela
+function autoUpdate(latest) {
+  const link = document.querySelector('#update a'), label = document.getElementById('version');
+  link.hidden = !latest;
+  if (!latest) { label.textContent += ' (a mais recente)'; return; }
+  link.textContent = `⬇ Atualizar para a ${latest}`;
+  link.onclick = async e => {
+    e.preventDefault();
+    if (!confirm('O jogo vai reiniciar e a partida atual será perdida. Atualizar agora?')) return;
+    link.hidden = true; label.textContent = 'Baixando a versão nova...';
+    try {
+      const res = await fetch('/update', { method: 'POST', headers: { 'X-Sinuca': '1' } });
+      if (!res.ok) throw new Error(await res.text());
+      label.textContent = 'Reiniciando...';
+      for (let i = 0; i < 60; i++) { // espera o servidor novo responder e recarrega
+        await new Promise(r => setTimeout(r, 1000));
+        const now = await fetch('/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+        if (now && now.version !== label.dataset.old) return location.reload();
+      }
+      throw new Error('O jogo não voltou. Abra o Sinuca.exe de novo.');
+    } catch (err) { label.textContent = err.message; link.hidden = false; }
+  };
+}
 
 document.getElementById('gear').onclick = () => { panel.style.display = panel.style.display === 'block' ? 'none' : 'block'; };

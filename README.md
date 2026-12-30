@@ -23,7 +23,7 @@ Depois abra `http://localhost:3000`. Para usar outra porta, defina a variável `
 
 ## Versões e atualização
 
-O menu mostra a versão do jogo e tem o botão **Baixar a versão mais recente**, que baixa o `Sinuca.exe` da última release. Quando há uma versão nova publicada, o menu avisa. Quem entra pela rede não precisa baixar nada.
+O menu mostra a versão do jogo e tem o botão **Baixar a versão mais recente**, que baixa o `Sinuca.exe` da última release. Quando há uma versão nova publicada, o menu avisa. No `.exe`, o botão baixa, confere o arquivo, substitui o jogo e reinicia, com a janela aberta. Quem entra pela rede não precisa baixar nada.
 
 Para lançar uma versão (com tudo já salvo em commit e o jogo fechado):
 

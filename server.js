@@ -1,6 +1,6 @@
 // Servidor da partida em LAN (Radmin): serve o jogo e é o juiz das tacadas
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { exec, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -15,7 +15,8 @@ const isExe = sea.isSea();
 const root = isExe ? null : path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = Number(process.env.PORT) || 3000;
 const hidden = isExe || process.argv.includes('--hidden'); // sem janela: encerra junto com o jogo
-const autoOpen = (hidden || process.argv.includes('--open')) && !process.env.SINUCA_NO_OPEN;
+const updated = !!process.env.SINUCA_UPDATED; // reiniciado pela atualização: a janela já está aberta
+const autoOpen = (hidden || process.argv.includes('--open')) && !process.env.SINUCA_NO_OPEN && !updated;
 const isLocal = req => /^(::1|(::ffff:)?127\.)/.test(req.socket.remoteAddress);
 const radminIp = () => Object.values(networkInterfaces()).flat().find(i => i.family === 'IPv4' && i.address.startsWith('26.'))?.address;
 
@@ -33,10 +34,39 @@ async function asset(name) {
   return readFile(file);
 }
 
-// última release publicada no GitHub
-let latest;
-const latestRelease = () => latest ??= fetch('https://api.github.com/repos/GabrielBandeiraJunior/sinuca-3d/releases/latest', { signal: AbortSignal.timeout(5000) })
-  .then(r => r.ok ? r.json() : null).then(j => j?.tag_name?.replace(/^v/, '') ?? null).catch(() => null);
+// última versão publicada: o GitHub redireciona /releases/latest para /releases/tag/vX.Y.Z (sem o limite da API)
+const RELEASES = 'https://github.com/GabrielBandeiraJunior/sinuca-3d/releases';
+let release, checkedAt = 0;
+function latestRelease() {
+  if (Date.now() - checkedAt < 5 * 60000) return release;
+  checkedAt = Date.now();
+  return release = fetch(`${RELEASES}/latest`, { redirect: 'manual', signal: AbortSignal.timeout(5000) })
+    .then(r => r.headers.get('location')?.match(/\/tag\/v(\d+\.\d+\.\d+)$/)?.[1] ?? null).catch(() => null);
+}
+
+// baixa o .exe novo, confere o conteúdo, troca os arquivos e reinicia
+let updating = false;
+async function update() {
+  checkedAt = 0;
+  const version = await latestRelease();
+  if (!version) throw new Error('Não encontrei a versão nova no GitHub.');
+  const res = await fetch(`${RELEASES}/download/v${version}/Sinuca.exe`);
+  if (!res.ok) throw new Error('O download falhou.');
+  const data = Buffer.from(await res.arrayBuffer());
+  // confere se veio inteiro e se é mesmo um programa
+  if (data.length !== Number(res.headers.get('content-length')) || data.toString('latin1', 0, 2) !== 'MZ') throw new Error('O arquivo baixado veio incompleto.');
+  const me = process.execPath;
+  await writeFile(me + '.new', data);
+  await rm(me + '.old', { force: true });
+  await rename(me, me + '.old'); // o Windows deixa renomear um .exe em uso
+  try { await rename(me + '.new', me); } catch (e) { await rename(me + '.old', me); throw e; }
+  return () => {
+    spawn(me, [], { detached: true, stdio: 'ignore', env: { ...process.env, SINUCA_UPDATED: '1' } }).unref();
+    process.exit(0);
+  };
+}
+// sobra da atualização anterior
+if (isExe) setTimeout(() => rm(process.execPath + '.old', { force: true }).catch(() => {}), 5000);
 
 const server = http.createServer(async (req, res) => {
   const url = req.url.split('?')[0];
@@ -46,9 +76,23 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' }).write(':\n\n');
     return res.on('close', () => { if (--viewers === 0) quitAfter(30000); });
   }
+  if (url === '/update') {
+    // só a própria página do jogo neste PC: outro site não consegue enviar este cabeçalho
+    if (req.method !== 'POST' || !isExe || !isLocal(req) || req.headers['x-sinuca'] !== '1' || req.headers.host !== `localhost:${PORT}`) return res.writeHead(403).end();
+    if (updating) return res.writeHead(409).end();
+    updating = true;
+    try {
+      const restart = await update();
+      return res.writeHead(200).end('ok', () => setTimeout(restart, 200));
+    } catch (e) {
+      updating = false;
+      return res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end(e.code === 'EPERM' || e.code === 'EACCES' ? 'Sem permissão para gravar na pasta do jogo.' : e.message);
+    }
+  }
   if (url === '/version') {
     const ip = isLocal(req) && radminIp();
-    const body = JSON.stringify({ version: pkg.version, latest: await latestRelease(), friend: ip ? `http://${ip}:${PORT}` : null });
+    const latest = await latestRelease();
+    const body = JSON.stringify({ version: pkg.version, latest, canUpdate: isExe && isLocal(req), friend: ip ? `http://${ip}:${PORT}` : null });
     return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(body);
   }
   const name = url === '/' ? 'index.html' : url.slice(1);
@@ -138,7 +182,10 @@ function open() {
   if (browser) spawn(browser, [`--app=${url}`, '--start-maximized'], { detached: true, stdio: 'ignore' }).unref();
   else exec(`start "" ${url}`, { windowsHide: true }); // sem Edge nem Chrome: navegador padrão
 }
+let tries = 0;
 server.on('error', e => {
+  // depois de atualizar, espera a versão antiga soltar a porta
+  if (updated && e.code === 'EADDRINUSE' && tries++ < 20) return setTimeout(() => server.listen(PORT, '0.0.0.0'), 500);
   // já está aberto: só mostra o jogo
   if (hidden && e.code === 'EADDRINUSE') { if (autoOpen) open(); return setTimeout(() => process.exit(0), 1000); }
   console.log(e.code === 'EADDRINUSE' ? `A porta ${PORT} já está em uso. A sinuca já deve estar aberta.` : e.message);
@@ -146,7 +193,7 @@ server.on('error', e => {
 });
 wss.on('error', () => {});
 
-server.listen(PORT, '0.0.0.0', () => {
+server.once('listening', () => {
   const ips = Object.entries(networkInterfaces()).flatMap(([name, list]) =>
     list.filter(i => i.family === 'IPv4' && !i.internal).map(i => ({ name, ip: i.address })));
   const radmin = ips.filter(i => i.ip.startsWith('26.'));
@@ -156,3 +203,4 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log('\nDeixe esta janela aberta enquanto jogam.\n');
   if (autoOpen) open();
 });
+server.listen(PORT, '0.0.0.0');
