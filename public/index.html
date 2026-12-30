@@ -83,6 +83,13 @@
   button { font: inherit; background: #1d6b45; color: #fff; border: 0; border-radius: 8px; padding: 10px 22px; cursor: pointer; }
   #menu button { width: 280px; }
   #again { margin-top: 8px; display: none; }
+  button { transition: transform .12s ease, filter .12s ease, background-color .2s ease; }
+  button:hover:enabled { filter: brightness(1.18); transform: translateY(-1px); }
+  button:active:enabled { transform: translateY(1px) scale(.97); }
+  @keyframes surge { from { opacity: 0; translate: 0 8px; } }
+  #menu > *, #settings, #radio, #queue li, #walkbar button { animation: surge .25s ease-out backwards; }
+  .mini { transition: transform .2s ease; }
+  .box.side.on { transition: box-shadow .3s ease; box-shadow: 0 0 18px #ffd98a55; }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>

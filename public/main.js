@@ -9,6 +9,7 @@ import { radio } from './bar.js';
 import { openRadio, closeRadio, setRadioRoom, radioError, show as showRadio } from './radio-ui.js';
 import * as people from './people.js';
 import { graphics, applyGraphics } from './graphics.js';
+import * as effects from './effects.js';
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 2000, MAX_POWER = 6;
@@ -150,6 +151,7 @@ function startShot(shot, from, after) {
   anim = { rec, after, acc: 0, strike: 0 };
   syncBalls(state.balls);
   play(Math.hypot(shot.side, shot.top) > 0.52 ? 'miscue' : 'cue', shot.power * 1.3, state.balls[0].x);
+  effects.impact('cue', shot.power, state.balls[0].x, state.balls[0].z);
   pull = 0; remoteAim = botAim = null;
   side = top = 0; setElev(0); moveDot();
   hud();
@@ -386,7 +388,7 @@ function frame(now) {
     anim.acc += dt; anim.strike += dt;
     let n = 0;
     while (anim.acc >= DT && isMoving(state.balls)) {
-      step(state.balls, DT, (type, v, a, b) => { anim.rec.hit(type, v, a, b); if (!replaying && (type === 'pocket' || type === 'off')) panels(); if (v > 0.05) play(type, v, a.x); });
+      step(state.balls, DT, (type, v, a, b) => { anim.rec.hit(type, v, a, b); effects.impact(type, v, a.x, a.z); if (!replaying && (type === 'pocket' || type === 'off')) panels(); if (v > 0.05) play(type, v, a.x); });
       anim.acc -= DT;
       if (++n % 8 === 0) syncBalls(state.balls, DT * 8);
     }
@@ -472,7 +474,7 @@ function frame(now) {
   }
   lamp.visible = camera.position.y < 1.4; // some quando a câmera passa da altura dela; as luzes continuam
   updateFalls(dt);
-  renderer.render(scene, camera);
+  effects.render(dt, now);
   requestAnimationFrame(frame);
 }
 

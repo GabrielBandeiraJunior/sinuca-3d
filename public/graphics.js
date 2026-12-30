@@ -2,7 +2,7 @@
 import { renderer, scene } from './scene.js';
 
 const saved = JSON.parse(localStorage.graphics || '{}');
-export const graphics = { scale: 1.5, shadows: 2048, fps: 0, antialias: 1, power: 'high-performance', ...saved };
+export const graphics = { scale: 1.5, shadows: 2048, fps: 0, antialias: 1, effects: 1, power: 'high-performance', ...saved };
 const store = () => { localStorage.graphics = JSON.stringify(graphics); };
 
 export function applyGraphics() {
@@ -38,6 +38,7 @@ export function graphicsPanel(panel) {
   };
   choice('Resolução', 'scale', [[0.75, 'Baixa'], [1, 'Média'], [1.5, 'Alta'], [2, 'Máxima']]);
   choice('Sombras', 'shadows', [[0, 'Desligadas'], [512, 'Baixas'], [1024, 'Médias'], [2048, 'Altas']]);
+  choice('Efeitos visuais', 'effects', [[1, 'Ligados'], [0, 'Desligados']]);
   choice('Limite de quadros', 'fps', [[30, '30 por segundo'], [60, '60 por segundo'], [0, 'Sem limite']]);
   choice('Suavizar bordas', 'antialias', [[1, 'Ligado'], [0, 'Desligado']], true);
   choice('Placa de vídeo', 'power', [['high-performance', 'Alto desempenho'], ['default', 'Automático'], ['low-power', 'Economia de energia']], true);
