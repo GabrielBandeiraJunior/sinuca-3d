@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { R, TABLE, makeBall, strike, step, isMoving } from './public/shared/physics.js';
 import { newState, playShot, endShot, groupOf, minElevation } from './public/shared/game.js';
+import { newRadio, control, parseLink, position } from './public/shared/radio.js';
 
 let failed = 0;
 const test = (name, fn) => { try { fn(); console.log('ok   ', name); } catch (e) { failed++; console.log('FALHA', name, '-', e.message); } };
@@ -74,6 +75,21 @@ test('efeito lateral abre pelo menos 18 graus na tabela', () => {
   assert.ok(ang > 18 && ang < 35, `ângulo ${ang}`);
 });
 
+// rádio
+test('rádio: fila, ordem, pausa e avanço', () => {
+  const r = newRadio();
+  assert.ok(parseLink('https://youtu.be/dQw4w9WgXcQ').vid);
+  for (const bad of ['javascript:alert(1)', 'https://open.spotify.com/track/1', 'https://youtube.com/watch?v=x', 'oi']) assert.equal(parseLink(bad), null);
+  control(r, { op: 'add', url: 'http://x.com/a.mp3' }, 0); control(r, { op: 'add', url: 'http://x.com/b.mp3' }, 0);
+  control(r, { op: 'pause' }, 5000); assert.equal(position(r, 9000), 5);
+  control(r, { op: 'play' }, 9000); assert.equal(position(r, 10000), 6);
+  control(r, { op: 'move', id: 2, dir: -1 }, 0); assert.equal(r.queue[0].title, 'b');
+  control(r, { op: 'play', id: 2 }, 0); control(r, { op: 'ended', id: 2 }, 0); assert.equal(r.current, 1);
+  assert.equal(control(r, { op: 'ended', id: 2 }, 0), false);
+  control(r, { op: 'ended', id: 1 }, 0); control(r, { op: 'add', url: 'http://x.com/c.mp3' }, 0); assert.equal(r.current, 3); control(r, { op: 'remove', id: 3 }, 0); control(r, { op: 'play', id: 1 }, 0);
+  control(r, { op: 'remove', id: 1 }, 0); assert.equal(r.playing, false);
+});
+
 // regras
 const rules = (groups, rec, setup) => { const s = newState(); s.breakShot = false; s.groups = groups; setup?.(s); endShot(s, { first: null, pocketed: [], off: [], onBlack: false, ...rec }); return s; };
 const G = ['lisas', 'listradas'];
@@ -82,6 +98,7 @@ test('falta simples tira a menor do adversário', () => { const s = rules([...G]
 test('falta proposital tira duas', () => assert.equal(count(rules([...G], { first: 9, intent: true }), 'listradas'), 5));
 test('proposital com adversário na última perde', () => assert.equal(rules([...G], { first: 9, intent: true }, s => { for (let n = 10; n <= 15; n++) s.balls[n].in = false; }).winner, 1));
 test('branca caída dá bola na mão', () => { const s = rules([...G], { first: 1, pocketed: [0] }); assert.ok(s.inHand && s.balls[0].in); assert.equal(s.balls[9].in, false); });
+test('só a preta na mesa: branca encaçapada perde', () => assert.equal(rules([...G], { first: 8, pocketed: [0], onBlack: true }, s => { for (const b of s.balls) if (b.n && b.n !== 8) b.in = false; }).winner, 1));
 test('antes dos grupos não há castigo', () => { const s = rules([null, null], {}); assert.equal(s.balls.filter(b => b.in).length, 16); assert.equal(s.turn, 1); });
 test('primeira bola define grupo e continua', () => { const s = rules([null, null], { first: 11, pocketed: [11] }); assert.deepEqual(s.groups, ['listradas', 'lisas']); assert.equal(s.turn, 0); });
 test('preta antes da hora perde', () => assert.equal(rules([...G], { first: 1, pocketed: [8] }).winner, 1));

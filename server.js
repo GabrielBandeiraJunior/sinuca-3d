@@ -10,6 +10,7 @@ import * as sea from 'node:sea';
 import { WebSocketServer } from 'ws';
 import pkg from './package.json' with { type: 'json' };
 import { newState, place, playShot, cloneState, validShot } from './public/shared/game.js';
+import { newRadio, control, position } from './public/shared/radio.js';
 
 const isExe = sea.isSea();
 const root = isExe ? null : path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
@@ -24,7 +25,7 @@ const radminIp = () => Object.values(networkInterfaces()).flat().find(i => i.fam
 let viewers = 0, idle;
 const quitAfter = ms => { if (hidden) idle = setTimeout(() => process.exit(0), ms); };
 quitAfter(3 * 60000);
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.wav': 'audio/wav' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.wav': 'audio/wav', '.ico': 'image/x-icon' };
 
 // no .exe os arquivos do jogo vão embutidos; fora dele, vêm da pasta public
 async function asset(name) {
@@ -68,13 +69,37 @@ async function update() {
 // sobra da atualização anterior
 if (isExe) setTimeout(() => rm(process.execPath + '.old', { force: true }).catch(() => {}), 5000);
 
+// rádio do bar: um só para a sala inteira
+const radio = newRadio(), listeners = new Set();
+const radioEvent = () => `event: radio\ndata: ${JSON.stringify({ ...radio, pos: position(radio, Date.now()) })}\n\n`;
+const radioChanged = () => { const event = radioEvent(); listeners.forEach(res => res.write(event)); };
+async function videoTitle(track) {
+  const query = encodeURIComponent(`https://www.youtube.com/watch?v=${track.vid}`);
+  const info = await fetch(`https://www.youtube.com/oembed?format=json&url=${query}`, { signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => null);
+  if (info?.title) { track.title = String(info.title).slice(0, 150); radioChanged(); }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/alive') {
-    if (!isLocal(req)) return res.writeHead(204).end();
-    viewers++; clearTimeout(idle);
-    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' }).write(':\n\n');
-    return res.on('close', () => { if (--viewers === 0) quitAfter(30000); });
+    const local = isLocal(req); // só a janela deste PC mantém o jogo aberto
+    if (local) { viewers++; clearTimeout(idle); }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' }).write(radioEvent());
+    listeners.add(res);
+    return res.on('close', () => { listeners.delete(res); if (local && --viewers === 0) quitAfter(30000); });
+  }
+  if (url === '/radio') {
+    // o cabeçalho próprio impede que outro site mande comandos pelo navegador
+    if (req.method !== 'POST' || req.headers['x-sinuca'] !== '1') return res.writeHead(403).end();
+    let body = '';
+    for await (const chunk of req) if ((body += chunk).length > 2000) return req.destroy();
+    let msg;
+    try { msg = JSON.parse(body); } catch { return res.writeHead(400).end(); }
+    const changed = control(radio, msg ?? {}, Date.now());
+    if (changed) radioChanged();
+    if (changed && msg.op === 'add' && radio.queue.at(-1).kind === 'yt') videoTitle(radio.queue.at(-1));
+    if (!changed && msg?.op === 'add') return res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Use um link do YouTube ou um link direto de áudio (.mp3).');
+    return res.writeHead(200).end();
   }
   if (url === '/update') {
     // só a própria página do jogo neste PC: outro site não consegue enviar este cabeçalho

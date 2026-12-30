@@ -6,7 +6,7 @@ const saved = JSON.parse(localStorage.prefs || '{}');
 const sliders = [
   ['Sensibilidade da mira', prefs, 'aim', 0.3, 2], ['Sensibilidade da força', prefs, 'power', 0.5, 2],
   ['Volume geral', volume, 'master'], ['Taco', volume, 'cue'], ['Bolas', volume, 'ball'], ['Tabela', volume, 'cushion'],
-  ['Caçapa', volume, 'pocket'], ['Rolamento', volume, 'roll'], ['Quique e chão', volume, 'other'],
+  ['Caçapa', volume, 'pocket'], ['Rolamento', volume, 'roll'], ['Quique e chão', volume, 'other'], ['Rádio (só para você)', volume, 'music', 0, 1],
 ];
 const panel = document.getElementById('settings');
 for (const [label, obj, key, min = 0, max = 1.5] of sliders) {
@@ -18,7 +18,7 @@ for (const [label, obj, key, min = 0, max = 1.5] of sliders) {
 }
 // versão no menu; avisa quando há uma mais nova publicada
 const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
-new EventSource('/alive'); // enquanto a página está aberta, o servidor fica no ar
+export const events = new EventSource('/alive'); // mantém o servidor no ar e recebe o rádio
 fetch('/version').then(r => r.json()).then(({ version, latest, friend, canUpdate }) => {
   if (friend) document.getElementById('friend').textContent = `Seu amigo entra por: ${friend}`;
   const update = latest && newer(latest, version);

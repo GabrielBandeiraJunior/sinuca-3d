@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Sinuca 3D</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23111'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23fff'/%3E%3Ctext x='16' y='20.5' font-size='13' font-weight='bold' text-anchor='middle' font-family='Arial'%3E8%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="/icon.ico">
 <style>
   body { margin: 0; overflow: hidden; background: #0b0d10; color: #eee; font: 14px system-ui, sans-serif; user-select: none; }
   canvas { display: block; }
@@ -32,6 +32,19 @@
   .balls.out .mini { opacity: .55; }
   #tools { position: fixed; left: 14px; top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
   #tools button { padding: 6px 14px; font-size: 13px; }
+  #radio { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 380px; max-width: 92vw; z-index: 6; font-size: 13px; }
+  #radio[hidden], #yt[hidden] { display: none; }
+  #radio .row { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+  #radio .row b, #link, #radiovol { flex: 1; min-width: 0; }
+  #radio button { padding: 4px 9px; font-size: 12px; }
+  #radio button:disabled { opacity: 0.3; }
+  #queue { max-height: 38vh; overflow-y: auto; margin: 4px 0; padding-left: 22px; }
+  #queue li { margin: 3px 0; }
+  #queue li.now { color: #7dff9a; }
+  #queue li span { display: inline-block; width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+  #queue li button { margin-left: 3px; }
+  #radionote { color: #ffc14d; }
+  #yt { position: fixed; right: 48px; bottom: 14px; width: 220px; height: 200px; z-index: 4; }
   #settings { left: 180px; top: 10px; display: none; z-index: 3; width: 230px; }
   #settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
   #settings input { width: 110px; }
@@ -56,8 +69,17 @@
   <button id="replay" hidden>⟲ Replay (R)</button>
   <button id="undo" hidden>↶ Desfazer (Z)</button>
   <button id="rack" hidden>Arrumar as bolas</button>
+  <button id="radiobtn">📻 Rádio</button>
 </div>
 <div id="settings" class="box"></div>
+<div id="radio" class="box" hidden>
+  <div class="row"><b>📻 Rádio do bar</b><button id="radioclose" title="Fechar">✕</button></div>
+  <form id="radioform" class="row"><input id="link" placeholder="Link do YouTube ou .mp3" autocomplete="off"><button>Adicionar</button></form>
+  <div id="radionote"></div>
+  <ol id="queue"></ol>
+  <div class="row"><button id="prev" title="Anterior">⏮</button><button id="playpause" title="Tocar ou pausar">▶</button><button id="next" title="Próxima">⏭</button><input id="radiovol" type="range" min="0" max="1" step="0.05" title="Volume da sala"></div>
+</div>
+<div id="yt" hidden><div id="ytplayer"></div></div>
 <div id="banner"></div>
 <div id="side0" class="box side"></div><div id="side1" class="box side"></div>
 <div id="help" class="box">
@@ -66,6 +88,8 @@
   <b>Botão esquerdo</b>: puxe o mouse para trás e solte<br>
   <b>W / S</b>: inclinar o taco (salto, massé)<br>
   <b>Roda</b>: zoom · <b>V</b>: vista de cima<br>
+  <b>Botão direito no rádio</b>: músicas<br>
+  <b>Fora da sua vez</b>: arraste para girar livremente<br>
   <b>Esc</b>: cancelar tacada / menu<br>
   <b>Bola na mão</b>: clique na mesa, atrás da linha<br>
   <b>Treino</b>: Ctrl + arrastar move uma bola

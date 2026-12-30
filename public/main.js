@@ -5,6 +5,8 @@ import { R, step, isMoving } from './shared/physics.js';
 import { initSound, play, rolling } from './sound.js';
 import { prefs } from './settings.js';
 import { newState, place, beginShot, endShot, cloneState, minElevation } from './shared/game.js';
+import { radio } from './bar.js';
+import { openRadio } from './radio-ui.js';
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 2000, MAX_POWER = 6;
@@ -12,6 +14,8 @@ let mode = null, level = 'medio', state = newState(), anim = null, ws = null, se
 let bot = null, botAim = null;
 let yaw = 0, pitch = 0.3, dist = 0.9, topView = false, snap = false;
 let side = 0, top = 0, elev = 0, pull = 0, drag = null, remoteAim = null;
+// câmera livre (fora da sua vez), separada da mira para não mexer nela
+let freeYaw = 0, freePitch = 0.75, freeDist = 2.2;
 const keys = new Set();
 let names = [], wins = [0, 0], counted = false, lastShot = null, replaying = null, moving = null, lastMsg = '', bannerTimer = 0, retry = 0;
 const token = sessionStorage.token ??= Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -208,6 +212,9 @@ function shoot(power) {
   else startShot(shot);
 }
 
+// câmera presa atrás da branca: só quando é você quem está mirando
+const aiming = () => !!mode && !anim && state.winner === null && state.balls[0].in && myTurn();
+
 // ---------- controles ----------
 const dot = $('dot'), ballEl = $('ball');
 function moveDot(s = side, t = top) { dot.style.left = 50 + s * 75 + '%'; dot.style.top = 50 - t * 75 + '%'; }
@@ -244,17 +251,28 @@ canvas.onpointermove = e => {
   if (!drag) return;
   if (drag.button === -1) { const p = moving && tablePoint(e); if (p) moveBall(moving, p); return; }
   drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
-  if (drag.button === 0) {
+  if (drag.button === 0 && aiming()) {
     if (canAct()) {
       pull = Math.max(0, Math.min(1, (e.clientY - drag.y) / 260 * prefs.power));
       if (pull > 0.02 && topView) { topView = false; snap = true; }
     }
-  } else if (!(topView && canAct())) {
+  } else if (!aiming()) { // fora da vez: gira à vontade
+    topView = false;
+    freeYaw += e.movementX * 0.005 * prefs.aim;
+    freePitch = Math.max(0.07, Math.min(1.5, freePitch + e.movementY * 0.004 * prefs.aim));
+  } else if (!topView) {
     yaw += e.movementX * (e.shiftKey ? 0.0006 : 0.005) * prefs.aim;
     pitch = Math.max(0.07, Math.min(1.45, pitch + e.movementY * 0.004 * prefs.aim));
   }
 };
+// botão direito em cima do rádio abre a fila de músicas
+function overRadio(e) {
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2 }, camera);
+  return ray.intersectObject(radio, true).length > 0;
+}
 canvas.onpointerup = e => {
+  if (drag?.button === 2 && drag.moved < 6 && overRadio(e)) openRadio();
   if (drag?.button === 0 && canAct()) {
     if (pull > 0.03) shoot(0.15 + Math.pow(pull, 1.5) * (MAX_POWER - 0.15));
     else if (drag.moved < 6 && state.inHand) {
@@ -267,9 +285,14 @@ canvas.onpointerup = e => {
   }
   drag = moving = null; if (!anim) pull = 0;
 };
-canvas.onwheel = e => { dist = Math.max(0.3, Math.min(3.2, dist * (1 + Math.sign(e.deltaY) * 0.1))); };
+addEventListener('wheel', e => {
+  if (e.target.closest?.('#settings, #menu, #radio')) return;
+  const k = 1 + Math.sign(e.deltaY) * 0.1;
+  if (aiming()) dist = Math.max(0.25, Math.min(1.3, dist * k));
+  else freeDist = Math.max(0.35, Math.min(3.8, freeDist * k));
+});
 addEventListener('keydown', e => {
-  if (e.target.id === 'name') return;
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
   const k = e.key.toLowerCase();
   keys.add(k);
   if (k === 'r') replay();
@@ -338,12 +361,14 @@ function frame(now) {
   if (mode === 'lan' && canAct() && now - sent > 100) { sent = now; ws.send(JSON.stringify({ type: 'aim', angle: yaw, pull, elev, side, top })); }
 
   // câmera atrás da branca enquanto mira; abre para mostrar a jogada
-  if (topView) { eye.set(0, Math.max(2.4, 3.2 / camera.aspect), 0.001); target.set(0, 0, 0); }
+  const mine = aiming();
+  if (mine) freeYaw = yaw; // ao sair da mira, a câmera livre parte do mesmo lado
+  if (topView) { eye.set(0, Math.max(2.4, 3.2 / camera.aspect) * (mine ? 1 : freeDist / 2.2), 0.001); target.set(0, 0, 0); }
   else {
-    const aiming = !anim && cue.in && (myTurn() || botAim);
-    target.set(aiming ? cue.x + Math.cos(yaw) * 0.25 : 0, 0, aiming ? cue.z + Math.sin(yaw) * 0.25 : 0);
-    const d = aiming ? Math.min(dist, 1.3) : Math.max(dist, 1.9), p = aiming ? Math.min(pitch, 0.55) : Math.max(pitch, 0.6);
-    eye.set(target.x - Math.cos(yaw) * Math.cos(p) * d, Math.sin(p) * d + 0.05, target.z - Math.sin(yaw) * Math.cos(p) * d);
+    const a = mine ? yaw : freeYaw, d = mine ? dist : freeDist, p = mine ? Math.min(pitch, 0.55) : freePitch;
+    const ahead = mine ? 0.25 * Math.min(1, d) : 0;
+    target.set(mine ? cue.x + Math.cos(a) * ahead : 0, 0, mine ? cue.z + Math.sin(a) * ahead : 0);
+    eye.set(target.x - Math.cos(a) * Math.cos(p) * d, Math.sin(p) * d + 0.05, target.z - Math.sin(a) * Math.cos(p) * d);
   }
   const k = snap || (drag && drag.button !== 0) ? 1 : 1 - Math.exp(-dt * 6);
   snap = false;

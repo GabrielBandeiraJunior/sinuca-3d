@@ -138,7 +138,6 @@ for (const s of [-1, 1]) {
   mesh(new THREE.BoxGeometry(2 * ox, 0.12, 0.025), mat(0x3a1d0e, 0.5), 0, -0.09, s * (oz - 0.02), true);
   mesh(new THREE.BoxGeometry(0.025, 0.12, 2 * oz - 0.06), mat(0x3a1d0e, 0.5), s * (ox - 0.02), -0.09, 0, true);
 }
-mesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), mat(0x1b1410, 0.9), 0, -0.8, 0);
 export const lamp = mesh(new THREE.BoxGeometry(1.7, 0.06, 0.34), mat(0x14281d, 0.6, { emissive: 0x050805 }), 0, 1.62, 0);
 
 // bolas

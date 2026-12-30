@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'n
 import path from 'node:path';
 import { buildSync } from 'esbuild';
 import { inject } from 'postject';
+import * as ResEdit from 'resedit';
 
 process.chdir(import.meta.dirname);
 mkdirSync('dist', { recursive: true });
@@ -21,6 +22,14 @@ const exe = 'dist/Sinuca.exe';
 copyFileSync(process.execPath, exe);
 const { readFileSync } = await import('node:fs');
 await inject(exe, 'NODE_SEA_BLOB', readFileSync('dist/sinuca.blob'), { sentinelFuse: 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2' });
+// ícone do jogo no lugar do ícone do Node (depois de embutir: nesta ordem o arquivo sai íntegro)
+const pe = ResEdit.NtExecutable.from(readFileSync(exe), { ignoreCert: true });
+const res = ResEdit.NtExecutableResource.from(pe);
+const group = ResEdit.Resource.IconGroupEntry.fromEntries(res.entries)[0];
+const icon = ResEdit.Data.IconFile.from(readFileSync('public/icon.ico'));
+ResEdit.Resource.IconGroupEntry.replaceIconsForResource(res.entries, group.id, group.lang, icon.icons.map(i => i.data));
+res.outputResource(pe);
+writeFileSync(exe, Buffer.from(pe.generate()));
 // marca o .exe como programa de janela (subsistema 2), para o Windows não abrir o console
 const bin = readFileSync(exe);
 bin.writeUInt16LE(2, bin.readUInt32LE(0x3c) + 24 + 68);

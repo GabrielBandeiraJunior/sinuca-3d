@@ -152,6 +152,8 @@ export function endShot(state, rec) {
   if (foul && state.groups[op]) {
     const intentional = rec.intent && groupOf(first) === state.groups[op];
     const theirs = left(state, state.groups[op]).sort((a, b) => a.n - b.n);
+    // adversário só com a preta: a bola de castigo é ela, e ele vence
+    if (!theirs.length) return finish(op, `falta (${foul}) com o adversário já na preta.`);
     if (intentional && theirs.length === 1) return finish(op, 'falta proposital com o adversário na última bola.');
     const removed = theirs.slice(0, intentional ? 2 : 1);
     removed.forEach(b => { b.in = false; });
