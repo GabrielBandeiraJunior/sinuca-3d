@@ -38,7 +38,8 @@ A mesa fica num boteco, com uma mesinha e um rádio ao lado. Clique com o **bot�
 ## Salas, personagens e configurações
 
 - **Salas:** no menu, crie uma sala ou entre em uma da lista. Dois jogam; os demais entram com **Só entrar** e andam pelo bar, usam o rádio, fumam, bebem e sentam, sem mexer na mesa nem na partida. Cada sala tem sua partida e seu rádio.
-- **Passear:** tecla `F`. Ande com `W A S D` (`Shift` corre), arraste para girar a câmera e use a roda para o zoom. `E` senta ou levanta, `1` cigarro, `2` cerveja, `3` cachaça, `4` caipirinha.
+- **Passear:** tecla `F`. Ande com `W A S D` (`Shift` corre), arraste para girar a câmera e use a roda para o zoom. `V` alterna 1ª e 3ª pessoa, `E` senta ou levanta, `1` cigarro, `2` cerveja, `3` cachaça, `4` caipirinha.
+- **Tontura:** depois de 6 cervejas, 3 cachaças ou 4 caipirinhas (misturando, somam), a vista começa a balançar e o andar entorta. Passa com o tempo.
 - **⚙ Configurações:** resolução, sombras, limite de quadros, suavização, placa de vídeo, controles e volumes.
 
 ## Jogar em rede (Radmin VPN)

@@ -7,7 +7,7 @@ const saved = JSON.parse(localStorage.prefs || '{}');
 const sliders = [
   ['Sensibilidade da mira', prefs, 'aim', 0.3, 2], ['Sensibilidade da força', prefs, 'power', 0.5, 2],
   ['Volume geral', volume, 'master'], ['Taco', volume, 'cue'], ['Bolas', volume, 'ball'], ['Tabela', volume, 'cushion'],
-  ['Caçapa', volume, 'pocket'], ['Rolamento', volume, 'roll'], ['Quique e chão', volume, 'other'], ['Rádio (só para você)', volume, 'music', 0, 1],
+  ['Caçapa', volume, 'pocket'], ['Rolamento', volume, 'roll'], ['Quique e chão', volume, 'other'], ['Rádio (só para você)', volume, 'music', 0, 1], ['Passos, bebida e cigarro', volume, 'people'],
 ];
 const panel = document.getElementById('settings');
 const heading = text => panel.append(Object.assign(document.createElement('h4'), { textContent: text }));
@@ -24,15 +24,23 @@ for (const [label, obj, key, min = 0, max = 1.5] of sliders) {
 // versão no menu; avisa quando há uma mais nova publicada
 const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 export const events = new EventSource('/alive'); // mantém o servidor no ar e recebe o rádio
-fetch('/version').then(r => r.json()).then(({ version, latest, friend, canUpdate }) => {
-  if (friend) document.getElementById('friend').textContent = `Seu amigo entra por: ${friend}`;
-  const update = latest && newer(latest, version);
-  document.getElementById('version').dataset.old = version;
-  document.getElementById('version').textContent = update ? `Versão ${version}. Há uma nova: ${latest}` : `Versão ${version}`;
-  document.getElementById('update').className = update ? 'new' : '';
-  if (latest) document.querySelector('#update a').textContent = `⬇ Baixar a versão ${latest}`;
-  if (canUpdate) autoUpdate(update && latest, version);
-}).catch(() => {});
+// consulta de novo a cada minuto, para o botão aparecer sem precisar reabrir o jogo
+let updatingNow = false;
+function checkVersion() {
+  if (updatingNow) return;
+  fetch('/version', { cache: 'no-store' }).then(r => r.json()).then(({ version, latest, friend, canUpdate }) => {
+    if (updatingNow) return;
+    if (friend) document.getElementById('friend').textContent = `Seu amigo entra por: ${friend}`;
+    const update = latest && newer(latest, version);
+    document.getElementById('version').dataset.old = version;
+    document.getElementById('version').textContent = update ? `Versão ${version}. Há uma nova: ${latest}` : `Versão ${version}`;
+    document.getElementById('update').className = update ? 'new' : '';
+    if (latest) document.querySelector('#update a').textContent = `⬇ Baixar a versão ${latest}`;
+    if (canUpdate) autoUpdate(update && latest, version);
+  }).catch(() => {});
+}
+checkVersion();
+setInterval(checkVersion, 60000);
 
 // no .exe o botão atualiza o próprio jogo, sem fechar a janela
 function autoUpdate(latest, version) {
@@ -43,6 +51,7 @@ function autoUpdate(latest, version) {
   link.onclick = async e => {
     e.preventDefault();
     if (!confirm('O jogo vai reiniciar e a partida atual será perdida. Atualizar agora?')) return;
+    updatingNow = true;
     link.hidden = true; label.textContent = 'Baixando a versão nova...';
     try {
       const res = await fetch('/update', { method: 'POST', headers: { 'X-Sinuca': '1' } });
@@ -54,7 +63,7 @@ function autoUpdate(latest, version) {
         if (now && now.version !== label.dataset.old) return location.reload();
       }
       throw new Error('O jogo não voltou. Abra o Sinuca.exe de novo.');
-    } catch (err) { label.textContent = err.message; link.hidden = false; }
+    } catch (err) { updatingNow = false; label.textContent = err.message; link.hidden = false; }
   };
 }
 

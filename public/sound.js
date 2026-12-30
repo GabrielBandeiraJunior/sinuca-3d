@@ -65,7 +65,7 @@ const LOUD = { ball: 0.9, cue: 0.8, miscue: 0.6, cushion: 0.65, pocket: 0.9, sla
 let ctx = null, bus = null, roll = null, buffers = {}, samples = {};
 const lastPlay = {};
 const GROUP = { miscue: 'cue', slate: 'other', off: 'other' };
-export const volume = { master: 1, cue: 1, ball: 1, cushion: 1, pocket: 1, roll: 1, other: 1 };
+export const volume = { master: 1, cue: 1, ball: 1, cushion: 1, pocket: 1, roll: 1, other: 1, people: 1 };
 const gainOf = type => volume.master * volume[GROUP[type] || type];
 
 // carrega uma gravação, corta o silêncio do começo e iguala o volume

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { scene, camera } from './scene.js';
 import { chairs, obstacles } from './bar.js';
+import { foley } from './foley.js';
 
 const FLOOR = -0.8, SHIRTS = [0x1d6fd1, 0xc8322b, 0x2f9e56, 0xe0a712, 0x7b3fb5, 0x1b8f94, 0xd96a1e, 0x3c3c44];
 const flat = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, emissive: color, emissiveIntensity: 0.1, ...extra });
@@ -39,81 +40,160 @@ function drinkProp(kind) {
   return g;
 }
 
+function makeHand(parent, skin, side) {
+  const hand = joint(parent, 0, -0.28);
+  part(hand, new THREE.BoxGeometry(0.058, 0.07, 0.032), skin, 0, -0.012);
+  for (let i = 0; i < 4; i++) { // dedos dobrados em volta do que segura
+    const finger = joint(hand, -0.021 + i * 0.014, -0.045);
+    part(finger, new THREE.CapsuleGeometry(0.0075, 0.03, 3, 6), skin, 0, -0.012, 0.008).rotation.x = -0.6;
+  }
+  part(hand, new THREE.CapsuleGeometry(0.009, 0.03, 3, 6), skin, -side * 0.036, -0.012, 0.018).rotation.z = -side * 0.6;
+  return hand;
+}
+
+function makeFace(head, skin, dark) {
+  const eyes = [-0.04, 0.04].map(x => {
+    const eye = joint(head, x, 0.014, 0.102);
+    part(eye, new THREE.SphereGeometry(0.019, 12, 10), flat(0xf4f1ea), 0, 0, 0).scale.z = 0.55;
+    part(eye, new THREE.SphereGeometry(0.0095, 10, 8), dark, 0, 0, 0.01);
+    part(head, new THREE.BoxGeometry(0.038, 0.008, 0.01), dark, x, 0.048, 0.108).rotation.z = -x * 1.6;
+    return eye;
+  });
+  part(head, new THREE.ConeGeometry(0.017, 0.045, 8), skin, 0, -0.016, 0.118).rotation.x = -0.25;
+  for (const x of [-0.115, 0.115]) part(head, new THREE.SphereGeometry(0.026, 10, 8), skin, x, 0, 0).scale.x = 0.5;
+  // boca: o buraco abre e o lábio de baixo desce junto
+  const lip = flat(0x8a3f36);
+  const hole = part(head, new THREE.CircleGeometry(0.024, 18), new THREE.MeshBasicMaterial({ color: 0x1c0806 }), 0, -0.063, 0.1085);
+  part(head, new THREE.CapsuleGeometry(0.0055, 0.036, 3, 8), lip, 0, -0.056, 0.108).rotation.z = Math.PI / 2;
+  const jaw = part(head, new THREE.CapsuleGeometry(0.007, 0.032, 3, 8), lip, 0, -0.068, 0.108);
+  jaw.rotation.z = Math.PI / 2;
+  return { eyes, hole, jaw };
+}
+
 function makePerson(name, id) {
-  const root = new THREE.Group(), body = joint(root, 0, 0.86);
+  const root = new THREE.Group(), body = joint(root, 0, 0.86), chest = joint(body, 0, 0.06);
   const skin = flat([0xc68b62, 0x8d5a3b, 0xe0ac86][id % 3]), shirt = flat(SHIRTS[id % SHIRTS.length]);
-  const pants = flat(0x2b3550), dark = flat(0x1a120d);
-  part(body, new THREE.CapsuleGeometry(0.17, 0.26, 6, 16), shirt, 0, 0.32).scale.set(1.05, 1, 0.72);
-  part(body, new THREE.CylinderGeometry(0.155, 0.15, 0.12, 14), pants, 0, 0.04).scale.z = 0.72;
-  part(body, new THREE.CylinderGeometry(0.05, 0.055, 0.08, 10), skin, 0, 0.62);
-  const head = joint(body, 0, 0.75);
-  part(head, new THREE.SphereGeometry(0.115, 20, 16), skin).scale.y = 1.12;
-  part(head, new THREE.SphereGeometry(0.122, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), dark, 0, 0.02, -0.008).rotation.x = -0.25;
-  for (const x of [-0.04, 0.04]) part(head, new THREE.SphereGeometry(0.013, 8, 6), dark, x, 0.012, 0.107);
-  part(head, new THREE.SphereGeometry(0.018, 8, 6), skin, 0, -0.022, 0.115);
-  part(head, new THREE.BoxGeometry(0.05, 0.01, 0.01), flat(0x6b2a22), 0, -0.063, 0.103);
-  const legs = [-0.09, 0.09].map(x => {
-    const hip = joint(body, x, 0), knee = joint(hip, 0, -0.42);
-    limb(hip, 0.072, 0.42, pants); limb(knee, 0.058, 0.4, pants);
-    part(knee, new THREE.BoxGeometry(0.1, 0.07, 0.21), dark, 0, -0.41, 0.045);
-    return { hip, knee };
+  const pants = flat(0x2b3550), dark = flat(0x1a120d), shoe = flat(0x2a2a2e);
+  part(chest, new THREE.CapsuleGeometry(0.15, 0.24, 8, 18), shirt, 0, 0.26).scale.set(1.1, 1, 0.7);
+  part(chest, new THREE.SphereGeometry(0.165, 18, 12), shirt, 0, 0.38).scale.set(1.3, 0.72, 0.72); // ombros
+  part(body, new THREE.CylinderGeometry(0.148, 0.14, 0.15, 16), pants, 0, 0.04).scale.z = 0.72;
+  part(body, new THREE.TorusGeometry(0.142, 0.012, 6, 24), dark, 0, 0.115).rotation.x = Math.PI / 2; // cinto
+  body.children.at(-1).scale.y = 0.72;
+  part(chest, new THREE.CylinderGeometry(0.047, 0.056, 0.12, 12), skin, 0, 0.56);
+  const head = joint(chest, 0, 0.69);
+  part(head, new THREE.SphereGeometry(0.115, 24, 20), skin).scale.y = 1.14;
+  part(head, new THREE.SphereGeometry(0.123, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), dark, 0, 0.022, -0.01).rotation.x = -0.3;
+  const face = makeFace(head, skin, dark);
+  const legs = [-0.085, 0.085].map(x => {
+    const hip = joint(body, x, 0), knee = joint(hip, 0, -0.42), foot = joint(knee, 0, -0.4);
+    limb(hip, 0.072, 0.42, pants); limb(knee, 0.056, 0.4, pants);
+    part(foot, new THREE.CapsuleGeometry(0.045, 0.11, 4, 10), shoe, 0, -0.015, 0.045).rotation.x = Math.PI / 2;
+    return { hip, knee, foot };
   });
-  const arms = [-0.235, 0.235].map(x => {
-    const shoulder = joint(body, x, 0.5), elbow = joint(shoulder, 0, -0.27);
-    limb(shoulder, 0.05, 0.27, shirt); limb(elbow, 0.038, 0.25, skin);
-    const hand = joint(elbow, 0, -0.28);
-    part(hand, new THREE.SphereGeometry(0.042, 10, 8), skin);
-    return { shoulder, elbow, hand };
+  const arms = [-0.225, 0.225].map((x, i) => {
+    const shoulder = joint(chest, x, 0.42), elbow = joint(shoulder, 0, -0.27);
+    limb(shoulder, 0.048, 0.27, shirt); limb(elbow, 0.036, 0.26, skin);
+    return { shoulder, elbow, hand: makeHand(elbow, skin, i ? 1 : -1) };
   });
-  const cigarette = joint(arms[0].hand, 0, -0.02, 0.04);
-  part(cigarette, new THREE.CylinderGeometry(0.008, 0.008, 0.09, 8), flat(0xf4f0e6), 0, 0, 0.02).rotation.x = Math.PI / 2;
-  part(cigarette, new THREE.SphereGeometry(0.01, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff6a1a }), 0, 0, 0.067);
+  const cigarette = joint(arms[0].hand, 0.008, -0.04, 0.035);
+  part(cigarette, new THREE.CylinderGeometry(0.0065, 0.0065, 0.08, 8), flat(0xf4f0e6), 0, 0, 0.02).rotation.x = Math.PI / 2;
+  part(cigarette, new THREE.CylinderGeometry(0.0067, 0.0067, 0.022, 8), flat(0xc98a3c), 0, 0, -0.03).rotation.x = Math.PI / 2;
+  const ember = part(cigarette, new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff6a1a }), 0, 0, 0.062);
   cigarette.visible = false;
   if (name) root.add(nameTag(name));
   scene.add(root);
-  return { root, body, legs, arms, cigarette, drinks: [null, 1, 2, 3].map(k => {
+  return { root, body, chest, head, face, legs, arms, cigarette, ember, drinks: [null, 1, 2, 3].map(k => {
     if (!k) return null;
-    const prop = drinkProp(k); prop.visible = false; arms[1].hand.add(prop); return prop;
-  }), phase: 0, smokeClock: 0, sip: 0, seen: null,
-    x: 0, z: 0, ry: 0, moving: false, sit: -1, smoking: false, drink: 0, sips: 0 };
+    const prop = drinkProp(k); prop.visible = false; arms[1].hand.add(prop); prop.position.set(0, -0.045, 0.035); return prop;
+  }), phase: 0, gait: 0, seat: 0, clock: Math.random() * 9, smokeClock: 0, sip: 0, seen: null, blink: 2,
+    x: 0, z: 0, ry: 0, moving: false, sit: -1, smoking: false, drink: 0, sips: 0, tipsy: 0 };
 }
 
 // fumaça
 const puffGeometry = new THREE.SphereGeometry(0.025, 8, 6), puffs = [];
 function puff(p) {
-  const at = new THREE.Vector3(0, 1.56, 0.16).applyEuler(p.root.rotation).add(p.root.position);
+  const at = new THREE.Vector3(0, p.seat > 0.5 ? 1.19 : 1.53, 0.17).applyEuler(p.root.rotation).add(p.root.position);
   const mesh = part(scene, puffGeometry, new THREE.MeshBasicMaterial({ color: 0xd8d8d8, transparent: true, opacity: 0.45, depthWrite: false }), at.x, at.y, at.z);
   puffs.push({ mesh, age: 0 });
 }
 
-function animate(p, dt) {
-  const sitting = p.sit >= 0;
-  p.phase = p.moving ? p.phase + dt * 8 : 0;
-  const swing = p.moving ? Math.sin(p.phase) * 0.55 : 0;
-  p.body.position.y = sitting ? 0.52 : 0.86 + (p.moving ? Math.abs(Math.cos(p.phase)) * 0.025 : 0);
-  p.legs.forEach((leg, i) => {
-    const s = i ? -swing : swing;
-    leg.hip.rotation.x = sitting ? -Math.PI / 2 : s;
-    leg.knee.rotation.x = sitting ? Math.PI / 2 : p.moving ? Math.max(0, -s) * 1.1 : 0;
-  });
+const DRINK = 3.2; // duração de um gole: leva à boca, vira, abaixa e solta o "ahh"
+const ease = v => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
+const blend = (from, to, t) => from + (to - from) * t;
+const passed = (before, now, mark) => before < mark && now >= mark;
+
+function animate(p, dt, firstPerson = false) {
+  const sound = name => foley(name, p.x, FLOOR + 1.2, p.z);
+  p.clock += dt;
+  p.gait += ((p.moving ? 1 : 0) - p.gait) * Math.min(1, dt * 7);
+  p.seat += ((p.sit >= 0 ? 1 : 0) - p.seat) * Math.min(1, dt * 6);
+  const g = p.gait, seat = p.seat, stand = 1 - seat;
+
+  const beforeStep = Math.floor(p.phase / Math.PI);
+  p.phase = p.moving ? p.phase + dt * 7.2 : g < 0.05 ? 0 : p.phase + dt * 4;
+  if (p.moving && Math.floor(p.phase / Math.PI) !== beforeStep) sound('step');
+
+  // gole
   if (p.seen === null) p.seen = p.sips;
-  if (p.sips !== p.seen) { p.seen = p.sips; p.sip = 2.4; }
+  if (p.sips !== p.seen) { p.seen = p.sips; p.sip = DRINK; }
+  const was = DRINK - p.sip;
   p.sip = Math.max(0, p.sip - dt);
+  const d = p.sip > 0 ? DRINK - p.sip : 0; // tempo dentro do gole
+  if (p.sip > 0 || was < DRINK) {
+    if (passed(was, d, 0.02)) sound('clink');
+    for (const mark of [1, 1.35, 1.7]) if (passed(was, d, mark)) sound('gulp');
+    if (passed(was, d, 2.6)) sound('ahh');
+  }
+  const lift = p.sip > 0 ? ease(d / 0.7) * ease((2.6 - d) / 0.6) : 0; // braço subindo e descendo
+  const tip = p.sip > 0 ? ease((d - 0.55) / 0.5) * ease((2.2 - d) / 0.35) : 0; // cabeça e copo virando
+
+  // tragada: acende, puxa, segura e solta
   const before = p.smokeClock;
-  p.smokeClock = p.smoking ? (p.smokeClock + dt) % 6 : 0;
-  const drag = p.smoking && p.smokeClock < 1.6; // leva o cigarro à boca
-  if (before < 1.6 && p.smokeClock >= 1.6) for (let i = 0; i < 4; i++) setTimeout(() => puff(p), i * 180);
-  p.arms.forEach((arm, i) => {
-    const up = i ? p.sip > 0 : drag;
-    const rest = sitting ? [-0.35, -0.9] : [i ? swing : -swing, p.moving ? -0.35 : -0.12];
-    const holding = i ? p.drink > 0 : p.smoking;
-    const [a, b] = up ? [-1.0, -2.2] : holding && !sitting ? [rest[0] * 0.4 - 0.15, -1.1] : rest;
-    const k = Math.min(1, dt * 9);
-    arm.shoulder.rotation.x += (a - arm.shoulder.rotation.x) * k;
-    arm.elbow.rotation.x += (b - arm.elbow.rotation.x) * k;
-    arm.shoulder.rotation.z = up ? (i ? -0.28 : 0.28) : (i ? 0.08 : -0.08);
-    arm.hand.rotation.x = -(arm.shoulder.rotation.x + arm.elbow.rotation.x) * (up ? 0.72 : 1); // o copo fica em pé, e vira no gole
+  if (p.smoking && before === 0) sound('lighter');
+  p.smokeClock = p.smoking ? (before % 7) + dt : 0;
+  const s = p.smokeClock, puffing = p.smoking && s > 0.5;
+  if (p.smoking && passed(before % 7, s, 1.2)) sound('inhale');
+  if (p.smoking && passed(before % 7, s, 3.3)) { sound('exhale'); for (let i = 0; i < 6; i++) setTimeout(() => puff(p), i * 160); }
+  const toMouth = puffing ? ease((s - 0.5) / 0.7) * ease((3 - s) / 0.6) : 0;
+  const exhaling = puffing ? ease((s - 3.2) / 0.25) * ease((4.4 - s) / 0.4) : 0;
+  p.ember.scale.setScalar(1 + (s > 1.2 && s < 2.4 ? 0.7 : 0));
+
+  // corpo: respira, balança no passo e, bêbado, cambaleia
+  const breath = Math.sin(p.clock * 1.7), sway = Math.sin(p.clock * 1.3) * p.tipsy;
+  const swing = Math.sin(p.phase) * g;
+  p.body.position.set(sway * 0.04 * stand, blend(0.86 + Math.abs(Math.cos(p.phase)) * 0.03 * g, 0.52, seat), 0);
+  p.body.rotation.set(0.05 * g, swing * 0.1, sway * 0.09 + Math.sin(p.clock * 0.6) * 0.012 * stand * (1 - g));
+  p.chest.rotation.set(0.01 * breath + 0.06 * g - tip * 0.08 - seat * 0.04, -swing * 0.18, 0);
+  p.chest.scale.set(1, 1, 1 + breath * 0.012 + (puffing && s > 1.2 && s < 2.6 ? 0.05 : 0));
+  const glance = Math.sin(p.clock * 0.37) * Math.sin(p.clock * 0.23);
+  p.head.rotation.set(-tip * 0.5 - exhaling * 0.22 + Math.sin(p.clock * 0.9) * 0.07 * p.tipsy, glance * 0.45 * (1 - g) * (1 - lift) * (1 - toMouth), -sway * 0.12);
+
+  p.legs.forEach((leg, i) => {
+    const side = i ? -1 : 1, a = Math.sin(p.phase) * side, lifted = Math.max(0, Math.cos(p.phase) * -side);
+    const hip = blend(-a * 0.55 * g, -Math.PI / 2, seat), knee = blend((lifted * 1.05 + 0.08) * g, Math.PI / 2, seat);
+    leg.hip.rotation.x = hip; leg.knee.rotation.x = knee;
+    leg.foot.rotation.x = blend(-(hip + knee) * 0.55, 0, seat);
   });
+
+  p.arms.forEach((arm, i) => {
+    const side = i ? 1 : -1, holding = i ? p.drink > 0 : p.smoking, up = i ? lift : toMouth;
+    let shoulder = blend(-side * swing * 0.5 + 0.02 * breath, -0.35, seat), elbow = blend(-0.15 - g * (0.3 + 0.2 * Math.max(0, side * swing)), -0.95, seat);
+    if (holding && !(firstPerson === false && seat > 0.5)) { shoulder = firstPerson ? -1.45 : -0.22 + shoulder * 0.3; elbow = firstPerson ? -0.45 : -1.15; }
+    arm.shoulder.rotation.x = blend(shoulder, firstPerson ? -1.25 : -0.95, up);
+    arm.elbow.rotation.x = blend(elbow, firstPerson ? -1.75 : -2.25, up);
+    arm.shoulder.rotation.z = side * blend(firstPerson && holding ? -0.08 : 0.09, -0.34, up); // em 1ª pessoa a mão vem para a frente dos olhos
+    arm.hand.rotation.x = -(arm.shoulder.rotation.x + arm.elbow.rotation.x) * blend(1, 0.7, up) - (i ? tip * 1.25 : 0);
+  });
+
+  // rosto: pisca, abre a boca para beber, tragar e soltar a fumaça
+  p.blink -= dt;
+  if (p.blink < 0) p.blink = 2 + Math.random() * 3.5;
+  for (const eye of p.face.eyes) eye.scale.y = p.blink < 0.13 ? 0.12 : 1 - p.tipsy * 0.4;
+  const ahh = p.sip > 0 ? ease((d - 2.55) / 0.15) * ease((3.15 - d) / 0.25) : 0;
+  const open = Math.max(tip * 0.75, ahh, exhaling * 0.6, toMouth * 0.3);
+  p.face.hole.scale.set(1 - exhaling * 0.45, 0.04 + open * 0.75, 1);
+  p.face.jaw.position.y = -0.062 - open * 0.033;
+
   p.cigarette.visible = p.smoking;
   p.drinks.forEach((prop, k) => { if (prop) prop.visible = p.drink === k; });
   p.root.position.set(p.x, FLOOR, p.z);
@@ -123,7 +203,7 @@ function animate(p, dt) {
 // ---------- você e os outros ----------
 export const me = makePerson('', Math.floor(Math.random() * 24));
 Object.assign(me, { x: -1.6, z: 1.9, ry: Math.PI });
-export const walk = { on: false };
+export const walk = { on: false, first: false };
 const others = new Map();
 
 export function addOther(pose) {
@@ -134,7 +214,7 @@ export function addOther(pose) {
     others.set(pose.id, p);
   }
   p.to = pose;
-  Object.assign(p, { moving: pose.moving, sit: pose.sit, smoking: pose.smoking, drink: pose.drink, sips: pose.sips });
+  Object.assign(p, { moving: pose.moving, sit: pose.sit, smoking: pose.smoking, drink: pose.drink, sips: pose.sips, tipsy: pose.tipsy ?? 0 });
 }
 export function removeOther(id) {
   const p = others.get(id);
@@ -143,18 +223,37 @@ export function removeOther(id) {
 export const clearOthers = () => [...others.keys()].forEach(removeOther);
 
 const taken = i => [...others.values()].some(p => p.sit === i);
-const nearChair = () => chairs.findIndex((c, i) => !taken(i) && Math.hypot(c.x - me.x, c.z - me.z) < 0.85);
+const nearChair = () => { // a cadeira livre mais perto, ao alcance
+  let best = -1, near = 0.85;
+  chairs.forEach((c, i) => { const d = Math.hypot(c.x - me.x, c.z - me.z); if (d < near && !taken(i)) { best = i; near = d; } });
+  return best;
+};
 
 export function sit() {
-  if (me.sit >= 0) { // levanta para a frente da cadeira
-    me.x += Math.sin(me.ry) * 0.3; me.z += Math.cos(me.ry) * 0.3; me.sit = -1;
+  if (me.sit >= 0) { // levanta para um lugar livre: atrás, dos lados ou na frente da cadeira
+    const chair = chairs[me.sit];
+    me.sit = -1;
+    for (const far of [0.45, 0.65, 0.85]) {
+      for (const turn of [1, 0.5, -0.5, 0.75, -0.75, 0.25, -0.25, 0]) {
+        const a = chair.ry + turn * Math.PI, x = chair.x + Math.sin(a) * far, z = chair.z + Math.cos(a) * far;
+        if (!blocked(x, z)) { Object.assign(me, { x, z }); return; }
+      }
+    }
     return;
   }
   const i = nearChair();
   if (i >= 0) Object.assign(me, { sit: i, x: chairs[i].x, z: chairs[i].z, ry: chairs[i].ry, moving: false });
 }
 export const smoke = () => { me.smoking = !me.smoking; };
-export function drink(kind) { me.drink = kind; me.sips++; }
+
+// doses até começar a ficar tonto: 6 cervejas, 3 cachaças ou 4 caipirinhas (misturando, somam)
+const LIMIT = [0, 6, 3, 4];
+let booze = 0, sinceDrink = 0;
+export function drink(kind) {
+  if (me.drink === kind && me.sip > 0.4) return; // espera terminar o gole
+  me.drink = kind; me.sips++;
+  booze += 1 / LIMIT[kind]; sinceDrink = 0;
+}
 export const seatHint = () => me.sit >= 0 ? 'Levantar (E)' : nearChair() >= 0 ? 'Sentar (E)' : null;
 
 const blocked = (x, z) => Math.abs(x) > 4.35 || Math.abs(z) > 3.75 || obstacles.some(o =>
@@ -166,11 +265,13 @@ export function move(dt, keys, heading) {
   const right = (keys.has('d') || keys.has('arrowright')) - (keys.has('a') || keys.has('arrowleft'));
   me.moving = !!(forward || right) && me.sit < 0;
   if (!me.moving) return;
+  heading += Math.sin(me.clock * 1.9) * 0.45 * me.tipsy;
   let dx = Math.cos(heading) * forward - Math.sin(heading) * right, dz = Math.sin(heading) * forward + Math.cos(heading) * right;
   const len = Math.hypot(dx, dz) || 1, step = (keys.has('shift') ? 2.4 : 1.3) * dt;
   dx /= len; dz /= len;
-  if (!blocked(me.x + dx * step, me.z)) me.x += dx * step; // desliza rente aos móveis
-  if (!blocked(me.x, me.z + dz * step)) me.z += dz * step;
+  const stuck = blocked(me.x, me.z); // se algum dia parar dentro de um móvel, consegue sair
+  if (stuck || !blocked(me.x + dx * step, me.z)) me.x += dx * step; // desliza rente aos móveis
+  if (stuck || !blocked(me.x, me.z + dz * step)) me.z += dz * step;
   me.ry = Math.atan2(dx, dz);
 }
 
@@ -182,9 +283,14 @@ export function atTable(cue, angle) {
   return { x: cue.x + dx * t, z: cue.z + dz * t, ry: Math.atan2(-dx, -dz), moving: false, sit: -1 };
 }
 
-export const pose = () => ({ x: me.x, z: me.z, ry: me.ry, moving: me.moving, sit: me.sit, smoking: me.smoking, drink: me.drink, sips: me.sips });
+export const pose = () => ({ x: me.x, z: me.z, ry: me.ry, moving: me.moving, sit: me.sit, smoking: me.smoking, drink: me.drink, sips: me.sips, tipsy: Math.round(me.tipsy * 100) / 100 });
 
 export function updatePeople(dt) {
+  // a tontura chega aos poucos e passa devagar (uns 4 minutos por rodada)
+  sinceDrink += dt;
+  if (sinceDrink > 60) booze = Math.max(0, booze - dt / 240); // só começa a passar um minuto depois do último gole
+  const target = booze >= 0.98 ? Math.min(1, 0.3 + (booze - 1) * 0.7) : 0;
+  me.tipsy += Math.max(-dt * 0.02, Math.min(dt * 0.035, target - me.tipsy));
   for (const p of others.values()) {
     const k = Math.min(1, dt * 12), { x, z, ry } = p.to;
     p.x += (x - p.x) * k; p.z += (z - p.z) * k;
@@ -193,8 +299,11 @@ export function updatePeople(dt) {
     // ninguém tampa a câmera de perto
     p.root.visible = Math.hypot(camera.position.x - p.x, camera.position.z - p.z) > 0.55 || camera.position.y > 1.1;
   }
-  animate(me, dt);
+  const first = walk.on && walk.first;
+  if (walk.on) animate(me, dt, first);
+  else animate(me, dt);
   me.root.visible = walk.on;
+  me.head.visible = !first; // em primeira pessoa você não vê a própria cabeça
   for (let i = puffs.length - 1; i >= 0; i--) {
     const f = puffs[i];
     f.age += dt;

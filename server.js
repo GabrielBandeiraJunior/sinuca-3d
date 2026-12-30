@@ -39,7 +39,7 @@ async function asset(name) {
 const RELEASES = 'https://github.com/GabrielBandeiraJunior/sinuca-3d/releases';
 let release, checkedAt = 0;
 function latestRelease() {
-  if (Date.now() - checkedAt < 5 * 60000) return release;
+  if (Date.now() - checkedAt < 55000) return release;
   checkedAt = Date.now();
   return release = fetch(`${RELEASES}/latest`, { redirect: 'manual', signal: AbortSignal.timeout(5000) })
     .then(r => r.headers.get('location')?.match(/\/tag\/v(\d+\.\d+\.\d+)$/)?.[1] ?? null).catch(() => null);
@@ -171,7 +171,7 @@ function cleanPose(m) {
   const int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max ? v : min;
   return {
     x: Math.max(-4.5, Math.min(4.5, m.x)), z: Math.max(-3.9, Math.min(3.9, m.z)), ry: m.ry,
-    moving: !!m.moving, smoking: !!m.smoking, sit: int(m.sit, -1, 20), drink: int(m.drink, 0, 3), sips: int(m.sips, 0, 1e9),
+    moving: !!m.moving, smoking: !!m.smoking, sit: int(m.sit, -1, 20), drink: int(m.drink, 0, 3), sips: int(m.sips, 0, 1e9), tipsy: Number.isFinite(m.tipsy) ? Math.max(0, Math.min(1, m.tipsy)) : 0,
   };
 }
 

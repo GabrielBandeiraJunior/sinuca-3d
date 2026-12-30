@@ -28,6 +28,10 @@ $('name').oninput = () => { localStorage.name = myName(); };
 // passear pelo bar: câmera atrás do seu personagem
 const walk = people.walk;
 let walkDist = 1.7, walkPitch = 0.3, room = '', playing = true, posed = '', posedAt = 0;
+function setView(first) {
+  walk.first = first; snap = true;
+  walkPitch = first ? 0.1 : 0.3;
+}
 function setWalk(on) {
   walk.on = on && !!mode;
   document.body.classList.toggle('walking', walk.on);
@@ -272,6 +276,7 @@ setInterval(listRooms, 2000); listRooms();
 // ---------- ações no bar ----------
 $('walkbtn').onclick = () => setWalk(!walk.on);
 $('sitbtn').onclick = people.sit;
+$('viewbtn').onclick = () => setView(!walk.first);
 $('smokebtn').onclick = people.smoke;
 for (const b of document.querySelectorAll('[data-drink]')) b.onclick = () => people.drink(+b.dataset.drink);
 addEventListener('contextmenu', e => { if (!e.target.closest?.('input[type=text], input:not([type])')) e.preventDefault(); });
@@ -299,7 +304,7 @@ canvas.onpointermove = e => {
   drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
   if (walk.on) {
     freeYaw += e.movementX * 0.005 * prefs.aim;
-    walkPitch = Math.max(-0.05, Math.min(1.2, walkPitch + e.movementY * 0.004 * prefs.aim));
+    walkPitch = Math.max(walk.first ? -0.9 : -0.05, Math.min(walk.first ? 1.1 : 1.2, walkPitch + e.movementY * 0.004 * prefs.aim));
     return;
   }
   if (drag.button === 0 && aiming()) {
@@ -356,7 +361,7 @@ addEventListener('keydown', e => {
   }
   if (k === 'r') replay();
   if (k === 'z') undo();
-  if (k === 'v') topView = !topView;
+  if (k === 'v') walk.on ? setView(!walk.first) : topView = !topView;
   if (k === 'escape') {
     if (pull) { pull = 0; drag = null; }
     else $('menu').style.display = $('menu').style.display === 'none' && mode ? 'flex' : mode ? 'none' : 'flex';
@@ -423,7 +428,13 @@ function frame(now) {
 
   // câmera atrás da branca enquanto mira; abre para mostrar a jogada
   const mine = aiming();
-  if (walk.on) {
+  if (walk.on && walk.first) { // pelos olhos do personagem
+    const { x, z } = people.me, height = people.me.sit >= 0 ? 0.41 : 0.79;
+    const fx = Math.cos(freeYaw), fz = Math.sin(freeYaw), c = Math.cos(walkPitch);
+    if (people.me.sit < 0) people.me.ry = Math.atan2(fx, fz); // o corpo vira junto com o olhar
+    eye.set(x + fx * 0.11, height + (people.me.moving ? Math.abs(Math.sin(now * 0.0072)) * 0.018 : 0), z + fz * 0.11);
+    target.set(eye.x + fx * c, eye.y - Math.sin(walkPitch), eye.z + fz * c);
+  } else if (walk.on) {
     const { x, z } = people.me, d = walkDist, c = Math.cos(walkPitch), height = people.me.sit >= 0 ? 0.3 : 0.62;
     target.set(x + Math.cos(freeYaw) * 0.25, height, z + Math.sin(freeYaw) * 0.25);
     eye.set(Math.max(-4.5, Math.min(4.5, x - Math.cos(freeYaw) * c * d)), height + Math.sin(walkPitch) * d + 0.15, Math.max(-3.9, Math.min(3.9, z - Math.sin(freeYaw) * c * d)));
@@ -435,13 +446,23 @@ function frame(now) {
     target.set(mine ? cue.x + Math.cos(a) * ahead : 0, 0, mine ? cue.z + Math.sin(a) * ahead : 0);
     eye.set(target.x - Math.cos(a) * Math.cos(p) * d, Math.sin(p) * d + 0.05, target.z - Math.sin(a) * Math.cos(p) * d);
   }
-  const k = snap || (drag && drag.button !== 0) ? 1 : 1 - Math.exp(-dt * 6);
+  const k = snap || (walk.on && walk.first) || (drag && drag.button !== 0) ? 1 : 1 - Math.exp(-dt * 6);
   snap = false;
   camera.position.lerp(eye, k); look.lerp(target, k); camera.lookAt(look);
+  // tontura: o bar balança e a vista embaça
+  const tipsy = people.me.tipsy;
+  if (tipsy > 0.01) {
+    camera.rotateZ(Math.sin(now * 0.0011) * 0.07 * tipsy);
+    camera.rotateY(Math.sin(now * 0.0007) * 0.035 * tipsy);
+    camera.rotateX(Math.sin(now * 0.0009) * 0.02 * tipsy);
+  }
+  const blur = tipsy > 0.05 ? `blur(${(tipsy * (0.8 + 0.8 * Math.abs(Math.sin(now * 0.0006)))).toFixed(1)}px)` : '';
+  if (canvas.style.filter !== blur) canvas.style.filter = blur;
   $('fill').style.height = pull * 100 + '%';
   people.updatePeople(dt);
   const hint = walk.on ? people.seatHint() : null;
   $('sitbtn').hidden = !hint; if (hint) $('sitbtn').textContent = '🪑 ' + hint;
+  $('viewbtn').textContent = walk.first ? '👤 3ª pessoa (V)' : '👁 1ª pessoa (V)';
   $('walkbtn').hidden = !mode || spectator(); $('walkbtn').textContent = walk.on ? '🎱 Voltar à mesa (F)' : '🚶 Passear (F)';
   // conta aos outros onde você está (parado, só de vez em quando)
   if (mode === 'lan' && ws?.readyState === 1 && now - posedAt > 90) {
