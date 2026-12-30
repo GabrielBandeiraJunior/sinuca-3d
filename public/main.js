@@ -474,7 +474,7 @@ function frame(now) {
   }
   lamp.visible = camera.position.y < 1.4; // some quando a câmera passa da altura dela; as luzes continuam
   updateFalls(dt);
-  effects.render(dt, now);
+  effects.render(dt, now, state.winner);
   requestAnimationFrame(frame);
 }
 

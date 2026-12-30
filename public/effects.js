@@ -95,7 +95,115 @@ export function impact(type, speed, x, z) {
   if (type === 'cue') { burst(x, R, z, 0x4d9fe0, 14, 0.25, 0.018); shake = Math.max(shake, Math.min(1, (speed - 2.5) / 4)); }
   else if (type === 'ball' && speed > 1.2) { burst(x, R, z, 0xfff6dd, Math.min(16, 4 + speed * 3), 0.2, 0.012); shake = Math.max(shake, Math.min(0.7, (speed - 3) / 4)); }
   else if (type === 'cushion' && speed > 1) burst(x, R, z, 0x8fe0a8, 8, 0.18, 0.012);
-  else if (type === 'pocket') burst(x, R * 0.6, z, 0xd9c4a0, 12, 0.15, 0.014);
+  else if (type === 'pocket') { burst(x, R * 0.6, z, 0xd9c4a0, 12, 0.15, 0.014); burst(x, R, z, 0xffd36b, 22, 0.55, 0.016); wave(x, z); }
+}
+
+// ---------- luz e ar do bar: facho da luminária, poeira, mariposas e ventilador ----------
+const extras = new THREE.Group(); scene.add(extras);
+const additive = (color, opacity, more) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, ...more });
+
+const beamFade = canvasTexture(4, 128, g => {
+  const fade = g.createLinearGradient(0, 0, 0, 128);
+  fade.addColorStop(0, '#fff'); fade.addColorStop(1, '#000');
+  g.fillStyle = fade; g.fillRect(0, 0, 4, 128);
+});
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1, 1.5, 4, 1, true).rotateY(Math.PI / 4), additive(0xffdfa0, 0.05, { map: beamFade, side: THREE.DoubleSide }));
+beam.scale.set(1.35, 1, 0.55); beam.position.y = -0.8; lamp.add(beam); // presa à luminária: some junto com ela
+
+const motes = new THREE.BufferGeometry();
+const home = Array.from({ length: 160 }, () => [(Math.random() - 0.5) * 2.4, 0.15 + Math.random() * 1.35, (Math.random() - 0.5) * 1.4, Math.random() * 6.28]);
+motes.setAttribute('position', new THREE.BufferAttribute(new Float32Array(home.length * 3), 3));
+const dust = new THREE.Points(motes, new THREE.PointsMaterial({ map: soft, color: 0xffe9bd, size: 0.009, transparent: true, opacity: 0.5, depthWrite: false }));
+dust.frustumCulled = false; extras.add(dust);
+
+const moths = [0, 2.1, 4.2].map(phase => {
+  const moth = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.016), new THREE.MeshBasicMaterial({ color: 0xd8c9a0, side: THREE.DoubleSide }));
+  extras.add(moth);
+  return { moth, phase };
+});
+
+const fan = new THREE.Group(); fan.position.set(2.9, 2.15, 2.3); scene.add(fan);
+const wood = new THREE.MeshStandardMaterial({ color: 0x3b2716, roughness: 0.6 });
+fan.add(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.1, 16), wood));
+for (let i = 0; i < 4; i++) {
+  const arm = new THREE.Group(), blade = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.012, 0.13), wood);
+  blade.position.x = 0.36; blade.rotation.x = 0.18; arm.add(blade); arm.rotation.y = i * Math.PI / 2; fan.add(arm);
+}
+
+// ---------- bolas: rastro na tacada forte, anel e faíscas na caçapa ----------
+const ghosts = Array.from({ length: 90 }, () => {
+  const g = new THREE.Mesh(flatPlane, additive(0xffffff, 0, { map: soft }));
+  g.visible = false; extras.add(g);
+  return { mesh: g, age: 1 };
+});
+let nextGhost = 0;
+const last = ballMeshes.map(ball => ball.position.clone());
+const waves = [];
+function wave(x, z) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40).rotateX(-Math.PI / 2), additive(new THREE.Color(3, 2.2, 0.8), 1));
+  ring.position.set(x, 0.004, z); extras.add(ring);
+  waves.push({ ring, age: 0 });
+}
+
+// ---------- vitória: confete ----------
+const confetti = [];
+let celebrated = null;
+function party() {
+  const piece = new THREE.PlaneGeometry(0.022, 0.012);
+  const colors = [0xffd23f, 0xee4266, 0x3bceac, 0x4d9fe0, 0xffffff].map(color => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+  for (let i = 0; i < 260; i++) {
+    const m = new THREE.Mesh(piece, colors[i % colors.length]);
+    m.position.set((Math.random() - 0.5) * 2.2, 1.1 + Math.random() * 0.9, (Math.random() - 0.5) * 1.4);
+    scene.add(m);
+    confetti.push({ m, spin: 3 + Math.random() * 8, sway: Math.random() * 6.28, fall: 0.25 + Math.random() * 0.3, age: 0 });
+  }
+}
+
+function animateExtras(dt, now, winner) {
+  const t = now / 1000;
+  extras.visible = beam.visible = graphics.effects > 0;
+  fan.rotation.y = t * 4.5;
+  home.forEach(([x, y, z, p], i) => motes.attributes.position.setXYZ(i, x + Math.sin(t * 0.25 + p) * 0.08, y + Math.sin(t * 0.4 + p * 2) * 0.05, z + Math.cos(t * 0.2 + p) * 0.08));
+  motes.attributes.position.needsUpdate = true;
+  moths.forEach(({ moth, phase }) => {
+    const a = t * 2.4 + phase;
+    moth.position.set(Math.cos(a) * (0.5 + 0.3 * Math.sin(t + phase)), lamp.position.y - 0.12 + Math.sin(a * 2.7) * 0.05, Math.sin(a * 1.4) * 0.3);
+    moth.rotation.set(Math.sin(t * 40 + phase) * 1.2, -a, 0); // bate as asas
+    moth.visible = lamp.visible;
+  });
+  ballMeshes.forEach((ball, i) => {
+    const moved = ball.position.distanceTo(last[i]);
+    if (ball.visible && dt > 0 && moved / dt > 1.1 && moved < 0.4) {
+      for (let k = 0; k < 3; k++) {
+        const g = ghosts[nextGhost++ % ghosts.length];
+        g.mesh.position.lerpVectors(last[i], ball.position, k / 3); g.mesh.position.y -= R * 0.5;
+        g.age = 0; g.mesh.visible = true;
+      }
+    }
+    last[i].copy(ball.position);
+  });
+  for (const g of ghosts) if (g.mesh.visible) {
+    g.age += dt;
+    g.mesh.material.opacity = Math.max(0, 0.16 * (1 - g.age / 0.22)); g.mesh.scale.setScalar(R * 2.2 * Math.max(0.3, 1 - g.age * 2));
+    if (g.age > 0.22) g.mesh.visible = false;
+  }
+  for (let i = waves.length - 1; i >= 0; i--) {
+    const w = waves[i];
+    w.age += dt;
+    w.ring.scale.setScalar(R * (1.5 + w.age * 9)); w.ring.material.opacity = Math.max(0, 1 - w.age / 0.5);
+    if (w.age > 0.5) { extras.remove(w.ring); w.ring.geometry.dispose(); w.ring.material.dispose(); waves.splice(i, 1); }
+  }
+  if (winner !== null && celebrated === null && graphics.effects) party();
+  celebrated = winner;
+  for (let i = confetti.length - 1; i >= 0; i--) {
+    const c = confetti[i];
+    c.age += dt;
+    if (c.m.position.y > 0.01) {
+      c.m.position.y -= c.fall * dt; c.m.position.x += Math.sin(t * 3 + c.sway) * 0.12 * dt;
+      c.m.rotation.x += c.spin * dt; c.m.rotation.y += c.spin * 0.6 * dt;
+    }
+    if (c.age > 6) { scene.remove(c.m); confetti.splice(i, 1); }
+  }
 }
 
 // ---------- pós-processamento: brilho (bloom), cor e vinheta ----------
@@ -135,7 +243,8 @@ function pass(material, output) {
   renderer.setRenderTarget(output); renderer.render(stage, screen);
 }
 
-export function render(dt, now) {
+export function render(dt, now, winner = null) {
+  animateExtras(dt, now, winner);
   ballMeshes.forEach((ball, i) => {
     const shadow = ballShadows[i], height = ball.position.y - R;
     shadow.visible = ball.visible && height > -0.005;
