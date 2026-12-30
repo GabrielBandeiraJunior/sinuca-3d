@@ -25,15 +25,16 @@ fetch('/version').then(r => r.json()).then(({ version, latest, friend, canUpdate
   document.getElementById('version').dataset.old = version;
   document.getElementById('version').textContent = update ? `Versão ${version}. Há uma nova: ${latest}` : `Versão ${version}`;
   document.getElementById('update').className = update ? 'new' : '';
-  if (canUpdate) autoUpdate(update && latest);
+  if (latest) document.querySelector('#update a').textContent = `⬇ Baixar a versão ${latest}`;
+  if (canUpdate) autoUpdate(update && latest, version);
 }).catch(() => {});
 
 // no .exe o botão atualiza o próprio jogo, sem fechar a janela
-function autoUpdate(latest) {
+function autoUpdate(latest, version) {
   const link = document.querySelector('#update a'), label = document.getElementById('version');
   link.hidden = !latest;
   if (!latest) { label.textContent += ' (a mais recente)'; return; }
-  link.textContent = `⬇ Atualizar para a ${latest}`;
+  link.textContent = `⬇ Atualizar da ${version} para a ${latest}`;
   link.onclick = async e => {
     e.preventDefault();
     if (!confirm('O jogo vai reiniciar e a partida atual será perdida. Atualizar agora?')) return;
