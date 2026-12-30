@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Sinuca 3D</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #0b0d10; color: #eee; font: 14px system-ui, sans-serif; user-select: none; }
+  canvas { display: block; }
+  .box { position: fixed; background: rgba(10, 12, 16, .78); border-radius: 10px; padding: 10px 14px; }
+  #hud { top: 10px; left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+  #msg { margin-top: 4px; color: #ffd166; }
+  .p { display: inline-block; margin: 0 14px; opacity: .55; }
+  .p.on { opacity: 1; font-weight: 700; }
+  #spin { left: 14px; bottom: 14px; text-align: center; }
+  #ball { width: 110px; height: 110px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #bbb); position: relative; cursor: crosshair; margin: 6px auto; }
+  #dot { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #d62828; transform: translate(-50%, -50%); left: 50%; top: 50%; pointer-events: none; }
+  #elev { width: 120px; }
+  #power { right: 14px; bottom: 14px; width: 18px; height: 180px; padding: 4px; display: flex; align-items: flex-end; }
+  #fill { width: 100%; height: 0; background: linear-gradient(#e63946, #ffd166, #06d6a0); border-radius: 5px; }
+  #help { right: 14px; top: 10px; font-size: 12px; line-height: 1.6; max-width: 250px; }
+  #menu { inset: 0; border-radius: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(6, 8, 10, .85); }
+  button { font: inherit; background: #1d6b45; color: #fff; border: 0; border-radius: 8px; padding: 10px 22px; cursor: pointer; }
+  #menu button { width: 280px; }
+  #again { margin-top: 8px; display: none; }
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<div id="hud" class="box"><span class="p" id="p0"></span><span class="p" id="p1"></span><div id="msg"></div><button id="again">Jogar de novo</button></div>
+<div id="help" class="box">
+  <b>Botão direito</b>: girar a mira / câmera (<b>Shift</b>: ajuste fino)<br>
+  <b>A / D</b>: mira milimétrica<br>
+  <b>Botão esquerdo</b>: puxe o mouse para trás e solte<br>
+  <b>W / S</b>: inclinar o taco (salto, massé)<br>
+  <b>Roda</b>: zoom · <b>V</b>: vista de cima<br>
+  <b>Esc</b>: cancelar tacada / menu<br>
+  <b>Bola na mão</b>: clique na mesa, atrás da linha
+</div>
+<div id="spin" class="box">Ponto da tacada<div id="ball"><div id="dot"></div></div>
+  Inclinação <span id="elevTxt">0°</span><br><input id="elev" type="range" min="0" max="70" value="0"></div>
+<div id="power" class="box"><div id="fill"></div></div>
+<div id="menu" class="box">
+  <h1>Sinuca 3D</h1>
+  <button data-mode="local">2 jogadores neste PC</button>
+  <button data-mode="bot" data-level="facil">Contra o bot: fácil</button>
+  <button data-mode="bot" data-level="medio">Contra o bot: médio</button>
+  <button data-mode="bot" data-level="dificil">Contra o bot: difícil</button>
+  <button data-mode="lan">Partida em rede (Radmin)</button>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

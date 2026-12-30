@@ -1,0 +1,240 @@
+// Controles, câmera, sons e os três modos de jogo
+import * as THREE from 'three';
+import { renderer, scene, camera, cueStick, setCue, syncBalls } from './scene.js';
+import { R, step, isMoving } from './shared/physics.js';
+import { newState, place, beginShot, endShot, cloneState } from './shared/game.js';
+
+const $ = id => document.getElementById(id);
+const DT = 1 / 2000, MAX_POWER = 6;
+let mode = null, level = 'medio', state = newState(), anim = null, ws = null, seat = 0, players = [true, true];
+let bot = null, botAim = null;
+let yaw = 0, pitch = 0.3, dist = 0.9, topView = false;
+let side = 0, top = 0, elev = 0, pull = 0, drag = null, remoteAim = null;
+const keys = new Set();
+
+const myTurn = () => mode === 'local' || (mode === 'bot' && state.turn === 0) || (mode === 'lan' && state.turn === seat);
+const canAct = () => mode && !anim && state.winner === null && myTurn() && (mode !== 'lan' || players.every(Boolean));
+
+// ---------- sons ----------
+let audio;
+function click(type, v) {
+  if (!audio) return;
+  const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+  const [f, len, k] = { ball: [2400, 0.035, 0.22], cushion: [220, 0.09, 0.3], pocket: [110, 0.25, 0.5], cue: [900, 0.05, 0.25], off: [70, 0.3, 0.5] }[type];
+  o.type = type === 'ball' ? 'square' : 'sine';
+  o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f / 2, t + len);
+  g.gain.setValueAtTime(Math.min(1, v / 3) * k + 0.001, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
+}
+
+// ---------- fluxo da partida ----------
+function playerName(i) {
+  if (mode === 'bot') return i ? `Bot (${level.replace('facil', 'fácil').replace('medio', 'médio').replace('dificil', 'difícil')})` : 'Você';
+  if (mode === 'lan') return i === seat ? `Jogador ${i + 1} (você)` : `Jogador ${i + 1}`;
+  return `Jogador ${i + 1}`;
+}
+function hud() {
+  for (let i = 0; i < 2; i++) {
+    const g = state.groups[i];
+    const left = g ? state.balls.filter(b => b.in && (g === 'lisas' ? b.n >= 1 && b.n <= 7 : b.n >= 9)).map(b => b.n) : [];
+    $('p' + i).textContent = `${playerName(i)}: ${g ? `${g} [${left.join(' ') || '8'}]` : 'grupo em aberto'}`;
+    $('p' + i).className = 'p' + (state.turn === i ? ' on' : '');
+  }
+  let msg = mode === 'bot' ? state.msg.replace('Vez do Jogador 1', 'Sua vez').replace('Vez do Jogador 2', 'Vez do bot').replace('Jogador 1', 'Você').replace('Jogador 2', 'O bot') : state.msg;
+  if (mode === 'lan' && seat < 0) msg = 'Mesa cheia: você está assistindo.';
+  else if (mode === 'lan' && !players.every(Boolean)) msg = 'Esperando o outro jogador entrar...';
+  else if (state.inHand && canAct()) msg += ' (bola na mão: clique atrás da linha)';
+  $('msg').textContent = msg;
+  $('again').style.display = state.winner !== null ? 'inline-block' : 'none';
+}
+
+function faceCue() {
+  // vira a câmera para a bola mais próxima (só orienta, sem linha guia)
+  if (!myTurn()) return;
+  const c = state.balls[0], d = b => Math.hypot(b.x - c.x, b.z - c.z);
+  const near = state.breakShot ? state.balls[1] : state.balls.filter(b => b.in && b.n).sort((a, b) => d(a) - d(b))[0];
+  if (near) yaw = Math.atan2(near.z - c.z, near.x - c.x);
+}
+
+function startShot(shot, from, after) {
+  if (from) state = cloneState(from);
+  const rec = beginShot(state, shot);
+  anim = { rec, after, acc: 0, strike: 0 };
+  syncBalls(state.balls);
+  click('cue', shot.power);
+  pull = 0; remoteAim = botAim = null;
+  side = top = 0; setElev(0); moveDot();
+  hud();
+}
+
+function finishShot() {
+  const { rec, after } = anim;
+  anim = null;
+  if (after) state = after; else endShot(state, rec);
+  syncBalls(state.balls);
+  faceCue(); hud(); askBot();
+}
+
+function askBot() {
+  if (mode !== 'bot' || state.turn !== 1 || state.winner !== null || anim) return;
+  bot?.terminate();
+  bot = new Worker('./bot-worker.js', { type: 'module' });
+  bot.onmessage = ({ data }) => {
+    if (data.spot) { place(state, data.spot.x, data.spot.z); syncBalls(state.balls); }
+    botAim = { ...data.shot, t: 0 };
+  };
+  bot.postMessage({ state, level });
+}
+
+function start(m, lv) {
+  mode = m; level = lv || level;
+  audio ??= new AudioContext();
+  $('menu').style.display = 'none';
+  bot?.terminate(); botAim = anim = null;
+  if (ws) { ws.onclose = null; ws.close(); ws = null; }
+  state = newState(); seat = 0; players = [true, true];
+  if (m === 'lan') connect();
+  syncBalls(state.balls); faceCue(); hud();
+}
+
+function connect() {
+  players = [false, false];
+  ws = new WebSocket(`ws://${location.host}`);
+  ws.onmessage = ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.type === 'welcome') seat = m.seat;
+    else if (m.type === 'aim') remoteAim = m;
+    else if (m.type === 'state') {
+      const turnChanged = m.state.turn !== state.turn || m.state.breakShot !== state.breakShot;
+      players = m.players; anim = null; state = m.state; syncBalls(state.balls);
+      if (turnChanged) faceCue();
+    } else if (m.type === 'shot') { if (anim) state = anim.after; anim = null; startShot(m.shot, m.before, m.after); }
+    hud();
+  };
+  ws.onclose = () => { state.msg = 'Conexão perdida. Aperte Esc e entre de novo.'; players = [true, true]; seat = -2; hud(); };
+}
+
+function shoot(power) {
+  const shot = { angle: yaw, power, side, top, elev };
+  if (mode === 'lan') { ws.send(JSON.stringify({ type: 'shot', shot })); pull = 0; }
+  else startShot(shot);
+}
+
+// ---------- controles ----------
+const dot = $('dot'), ballEl = $('ball');
+function moveDot() { dot.style.left = 50 + side * 90 + '%'; dot.style.top = 50 - top * 90 + '%'; }
+function pickSpin(e) {
+  const r = ballEl.getBoundingClientRect();
+  let x = (e.clientX - r.left) / r.width - 0.5, y = 0.5 - (e.clientY - r.top) / r.height;
+  const k = Math.min(1, 0.5 / (Math.hypot(x, y) || 1));
+  side = x * k; top = y * k; moveDot();
+}
+ballEl.onpointerdown = e => { ballEl.setPointerCapture(e.pointerId); pickSpin(e); };
+ballEl.onpointermove = e => e.buttons && pickSpin(e);
+function setElev(v) { elev = Math.max(0, Math.min(70, v)); $('elev').value = elev; $('elevTxt').textContent = Math.round(elev) + '°'; }
+$('elev').oninput = e => setElev(+e.target.value);
+$('menu').onclick = e => { const b = e.target.closest('button'); if (b) start(b.dataset.mode, b.dataset.level); };
+$('again').onclick = () => mode === 'lan' ? ws.send('{"type":"restart"}') : start(mode, level);
+
+const canvas = renderer.domElement, ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -R);
+function tablePoint(e) {
+  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+  return ray.ray.intersectPlane(ground, new THREE.Vector3());
+}
+canvas.oncontextmenu = e => e.preventDefault();
+canvas.onpointerdown = e => {
+  canvas.setPointerCapture(e.pointerId);
+  drag = { button: e.button, x: e.clientX, y: e.clientY, moved: 0 };
+};
+canvas.onpointermove = e => {
+  if (!drag) return;
+  drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
+  if (drag.button === 0) {
+    if (canAct()) pull = Math.max(0, Math.min(1, (e.clientY - drag.y) / 260));
+  } else {
+    yaw += e.movementX * (e.shiftKey ? 0.0006 : 0.005);
+    pitch = Math.max(0.07, Math.min(1.45, pitch + e.movementY * 0.004));
+  }
+};
+canvas.onpointerup = e => {
+  if (drag?.button === 0 && canAct()) {
+    if (pull > 0.03) shoot(0.15 + Math.pow(pull, 1.5) * (MAX_POWER - 0.15));
+    else if (drag.moved < 6 && state.inHand) {
+      const p = tablePoint(e);
+      if (p && place(state, p.x, p.z)) {
+        if (mode === 'lan') ws.send(JSON.stringify({ type: 'place', x: p.x, z: p.z }));
+        syncBalls(state.balls);
+      }
+    }
+  }
+  drag = null; if (!anim) pull = 0;
+};
+canvas.onwheel = e => { dist = Math.max(0.3, Math.min(3.2, dist * (1 + Math.sign(e.deltaY) * 0.1))); };
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  keys.add(k);
+  if (k === 'v') topView = !topView;
+  if (k === 'escape') {
+    if (pull) { pull = 0; drag = null; }
+    else $('menu').style.display = $('menu').style.display === 'none' && mode ? 'flex' : mode ? 'none' : 'flex';
+  }
+});
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+
+// ---------- laço principal ----------
+const target = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3();
+let last = performance.now(), sent = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const fine = (keys.has('shift') ? 0.02 : 0.12) * dt;
+  if (keys.has('a') || keys.has('arrowleft')) yaw -= fine;
+  if (keys.has('d') || keys.has('arrowright')) yaw += fine;
+  if (keys.has('w')) setElev(elev + 30 * dt);
+  if (keys.has('s')) setElev(elev - 30 * dt);
+
+  if (anim) {
+    anim.acc += dt; anim.strike += dt;
+    let n = 0;
+    while (anim.acc >= DT && isMoving(state.balls)) {
+      step(state.balls, DT, (type, v, a, b) => { anim.rec.hit(type, v, a, b); if (v > 0.05) click(type, v); });
+      anim.acc -= DT;
+      if (++n % 8 === 0) syncBalls(state.balls, DT * 8);
+    }
+    syncBalls(state.balls, DT * (n % 8));
+    if (!isMoving(state.balls)) finishShot();
+  }
+
+  if (botAim) { // anima o taco do bot antes de jogar
+    botAim.t += dt;
+    yaw += Math.atan2(Math.sin(botAim.angle - yaw), Math.cos(botAim.angle - yaw)) * Math.min(1, dt * 3);
+    if (botAim.t > 1.8) { const { t, ...shot } = botAim; botAim = null; startShot(shot); }
+  }
+
+  const cue = state.balls[0];
+  cueStick.visible = !!mode && !anim && state.winner === null && cue.in;
+  if (cueStick.visible) {
+    if (botAim) setCue(cue, yaw, botAim.elev, 0, botAim.top, Math.max(0, Math.sin(botAim.t * 3)) * 0.12);
+    else if (!myTurn() && remoteAim) setCue(cue, remoteAim.angle, remoteAim.elev, 0, 0, remoteAim.pull * 0.3);
+    else setCue(cue, yaw, elev, side, top, pull * 0.3);
+  }
+  if (mode === 'lan' && canAct() && now - sent > 100) { sent = now; ws.send(JSON.stringify({ type: 'aim', angle: yaw, pull, elev })); }
+
+  // câmera atrás da branca enquanto mira; abre para mostrar a jogada
+  if (topView) { eye.set(0, Math.max(2.4, 3.2 / camera.aspect), 0.001); target.set(0, 0, 0); }
+  else {
+    const aiming = !anim && cue.in && (myTurn() || botAim);
+    target.set(aiming ? cue.x + Math.cos(yaw) * 0.25 : 0, 0, aiming ? cue.z + Math.sin(yaw) * 0.25 : 0);
+    const d = aiming ? dist : Math.max(dist, 1.9), p = aiming ? pitch : Math.max(pitch, 0.6);
+    eye.set(target.x - Math.cos(yaw) * Math.cos(p) * d, Math.sin(p) * d + 0.05, target.z - Math.sin(yaw) * Math.cos(p) * d);
+  }
+  const k = drag && drag.button !== 0 ? 1 : 1 - Math.exp(-dt * 6);
+  camera.position.lerp(eye, k); look.lerp(target, k); camera.lookAt(look);
+  $('fill').style.height = pull * 100 + '%';
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+camera.position.set(-2, 1.4, 1.2);
+syncBalls(state.balls); hud();
+requestAnimationFrame(frame);
+window.__dbg = () => ({ mode, state, anim: !!anim, yaw });
