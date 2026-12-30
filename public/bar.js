@@ -3,6 +3,12 @@ import * as THREE from 'three';
 import { scene } from './scene.js';
 
 const FLOOR = -0.8, X = 4.6, Z = 4;
+export const chairs = [];
+// onde não dá para passar (mesa, balcão, freezer, mesinhas, engradados)
+export const obstacles = [
+  { x0: -1.35, x1: 1.35, z0: -0.8, z1: 0.8 }, { x0: 3.28, x1: 4.6, z0: -2, z1: 1.2 }, { x0: 3.7, x1: 4.5, z0: 1.85, z1: 3.15 },
+  { x0: 0.22, x1: 0.88, z0: -1.78, z1: -1.32 }, { x: -3.2, z: -2.4, r: 0.38 }, { x: -3.1, z: 2.3, r: 0.38 }, { x0: -4.5, x1: -3.45, z0: -3.8, z1: -3.3 },
+];
 
 function texture(w, h, draw, rx = 1, ry = 1) {
   const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -120,6 +126,7 @@ box(0.66, 0.03, 1.16, steel, 0, 0.865, 0, freezer);
 
 // ---------- mesas e cadeiras de plástico, engradados ----------
 function chair(color, x, z, ry) {
+  chairs.push({ x, z, ry });
   const g = group(x, z, ry), m = flat(color, 0.45);
   box(0.42, 0.035, 0.42, m, 0, 0.44, 0, g);
   for (const sx of [-0.18, 0.18]) for (const sz of [-0.18, 0.18]) cyl(0.022, 0.018, 0.44, m, sx, 0.22, sz, g, 8);
@@ -136,6 +143,8 @@ function barTable(color, x, z) {
 }
 barTable(0xd8261c, -3.2, -2.4);
 barTable(0xf2c012, -3.1, 2.3);
+// cadeiras encostadas na parede, para assistir
+for (const x of [-1.5, -0.8, 1.6, 2.3]) chair(x < 0 ? 0xd8261c : 0xf2c012, x, -3.6, 0);
 function crate(x, y, z) {
   const g = group(x, z); g.position.y += y;
   const m = flat(0xe5a910, 0.5);

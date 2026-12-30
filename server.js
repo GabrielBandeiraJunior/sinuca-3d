@@ -73,10 +73,10 @@ if (isExe) setTimeout(() => rm(process.execPath + '.old', { force: true }).catch
 const radio = newRadio(), listeners = new Set();
 const radioEvent = () => `event: radio\ndata: ${JSON.stringify({ ...radio, pos: position(radio, Date.now()) })}\n\n`;
 const radioChanged = () => { const event = radioEvent(); listeners.forEach(res => res.write(event)); };
-async function videoTitle(track) {
+async function videoTitle(track, changed) {
   const query = encodeURIComponent(`https://www.youtube.com/watch?v=${track.vid}`);
   const info = await fetch(`https://www.youtube.com/oembed?format=json&url=${query}`, { signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => null);
-  if (info?.title) { track.title = String(info.title).slice(0, 150); radioChanged(); }
+  if (info?.title) { track.title = String(info.title).slice(0, 150); changed(); }
 }
 
 const server = http.createServer(async (req, res) => {
@@ -97,7 +97,7 @@ const server = http.createServer(async (req, res) => {
     try { msg = JSON.parse(body); } catch { return res.writeHead(400).end(); }
     const changed = control(radio, msg ?? {}, Date.now());
     if (changed) radioChanged();
-    if (changed && msg.op === 'add' && radio.queue.at(-1).kind === 'yt') videoTitle(radio.queue.at(-1));
+    if (changed && msg.op === 'add' && radio.queue.at(-1).kind === 'yt') videoTitle(radio.queue.at(-1), radioChanged);
     if (!changed && msg?.op === 'add') return res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Use um link do YouTube ou um link direto de áudio (.mp3).');
     return res.writeHead(200).end();
   }
@@ -114,6 +114,10 @@ const server = http.createServer(async (req, res) => {
       return res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end(e.code === 'EPERM' || e.code === 'EACCES' ? 'Sem permissão para gravar na pasta do jogo.' : e.message);
     }
   }
+  if (url === '/rooms') {
+    const list = [...rooms.values()].map(r => ({ name: r.name, players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }));
+    return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(JSON.stringify(list));
+  }
   if (url === '/version') {
     const ip = isLocal(req) && radminIp();
     const latest = await latestRelease();
@@ -129,24 +133,31 @@ const server = http.createServer(async (req, res) => {
 });
 
 const wss = new WebSocketServer({ server, maxPayload: 4096 });
-// o lugar continua guardado para quem caiu, até outra pessoa precisar dele
-const seats = [0, 1].map(i => ({ ws: null, token: null, name: `Jogador ${i + 1}`, wins: 0 }));
-let state = newState(), busyUntil = 0, starter = 0;
+
+// salas: cada uma tem sua partida, seu rádio e quem está dentro dela (jogando ou não)
+const rooms = new Map();
+let nextId = 1;
+const newRoom = name => ({
+  name, members: new Set(), radio: newRadio(), state: newState(), busyUntil: 0, starter: 0,
+  // o lugar continua guardado para quem caiu, até outra pessoa precisar dele
+  seats: [0, 1].map(i => ({ ws: null, token: null, name: `Jogador ${i + 1}`, wins: 0 })),
+});
 
 const send = (ws, msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
-const all = (msg, except) => wss.clients.forEach(c => c !== except && send(c, msg));
-const info = () => ({ players: seats.map(s => !!s.ws), names: seats.map(s => s.name), wins: seats.map(s => s.wins) });
-const sync = () => all({ type: 'state', state, ...info() });
+const all = (r, msg, except) => r.members.forEach(c => c !== except && send(c, msg));
+const info = r => ({ players: r.seats.map(s => !!s.ws), names: r.seats.map(s => s.name), wins: r.seats.map(s => s.wins) });
+const sync = r => all(r, { type: 'state', state: r.state, ...info(r) });
+const roomRadio = r => ({ type: 'radio', radio: { ...r.radio, pos: position(r.radio, Date.now()) } });
 const cleanName = v => String(v ?? '').replace(/[<>&"'\n\r]/g, '').trim().slice(0, 16);
 
-function join(ws, token, name) {
+function join(r, ws, token, name) {
   const free = s => !s.ws;
-  let seat = seats.findIndex(s => s.token === token);
-  if (seat < 0 && name) seat = seats.findIndex(s => free(s) && s.name === name);
-  if (seat < 0) seat = seats.findIndex(s => free(s) && !s.token);
-  if (seat < 0) seat = seats.findIndex(free);
+  let seat = r.seats.findIndex(s => s.token === token);
+  if (seat < 0 && name) seat = r.seats.findIndex(s => free(s) && s.name === name);
+  if (seat < 0) seat = r.seats.findIndex(s => free(s) && !s.token);
+  if (seat < 0) seat = r.seats.findIndex(free);
   if (seat < 0) return seat;
-  const s = seats[seat];
+  const s = r.seats[seat];
   if (s.token && s.token !== token && s.name !== name) s.wins = 0; // entrou outra pessoa
   const old = s.ws;
   Object.assign(s, { ws, token, name: name || `Jogador ${seat + 1}` });
@@ -154,41 +165,85 @@ function join(ws, token, name) {
   return seat;
 }
 
+// onde a pessoa está e o que está fazendo no bar
+function cleanPose(m) {
+  if (![m.x, m.z, m.ry].every(Number.isFinite)) return null;
+  const int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max ? v : min;
+  return {
+    x: Math.max(-4.5, Math.min(4.5, m.x)), z: Math.max(-3.9, Math.min(3.9, m.z)), ry: m.ry,
+    moving: !!m.moving, smoking: !!m.smoking, sit: int(m.sit, -1, 20), drink: int(m.drink, 0, 3), sips: int(m.sips, 0, 1e9),
+  };
+}
+
 wss.on('connection', ws => {
-  let seat = -1;
+  let r = null, seat = -1;
+  const id = nextId++;
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
-  send(ws, { type: 'state', state, ...info() });
 
   ws.on('message', data => {
     let m;
     try { m = JSON.parse(data); } catch { return; }
     if (!m) return;
-    if (m.type === 'join' && typeof m.token === 'string' && seat < 0) {
-      seat = join(ws, m.token.slice(0, 64), cleanName(m.name));
-      send(ws, { type: 'welcome', seat });
-      return sync();
+    if (!r) {
+      if (m.type !== 'join' || typeof m.token !== 'string') return;
+      const name = cleanName(m.room) || 'Salão';
+      if (!rooms.has(name)) {
+        if (rooms.size >= 20) return ws.close();
+        rooms.set(name, newRoom(name));
+      }
+      r = rooms.get(name);
+      clearTimeout(r.expires);
+      r.members.add(ws);
+      ws.who = cleanName(m.name) || `Visitante ${id}`;
+      seat = m.play ? join(r, ws, m.token.slice(0, 64), cleanName(m.name)) : -1;
+      if (seat >= 0) ws.who = r.seats[seat].name;
+      send(ws, { type: 'welcome', seat, id });
+      send(ws, roomRadio(r));
+      r.members.forEach(c => c !== ws && c.pose && send(ws, c.pose));
+      return sync(r);
     }
-    if (seat < 0 || seats[seat].ws !== ws) return;
-    if (m.type === 'restart' && state.winner !== null) {
-      starter = 1 - starter; state = newState(starter); busyUntil = 0;
-      return sync();
+    if (m.type === 'pose') {
+      const pose = cleanPose(m);
+      if (pose) all(r, ws.pose = { type: 'pose', id, name: ws.who, ...pose }, ws);
+      return;
     }
-    if (state.turn !== seat || state.winner !== null || Date.now() < busyUntil) return;
+    if (m.type === 'radio') {
+      const { radio } = r, msg = m.msg ?? {};
+      const changed = () => all(r, roomRadio(r));
+      if (control(radio, msg, Date.now())) {
+        changed();
+        if (msg.op === 'add' && radio.queue.at(-1).kind === 'yt') videoTitle(radio.queue.at(-1), changed);
+      } else if (msg.op === 'add') send(ws, { type: 'radioerror', text: 'Use um link do YouTube ou um link direto de áudio (.mp3).' });
+      return;
+    }
+    // daqui para baixo é a partida: só quem está jogando
+    if (seat < 0 || r.seats[seat].ws !== ws) return;
+    if (m.type === 'restart' && r.state.winner !== null) {
+      r.starter = 1 - r.starter; r.state = newState(r.starter); r.busyUntil = 0;
+      return sync(r);
+    }
+    const state = r.state;
+    if (state.turn !== seat || state.winner !== null || Date.now() < r.busyUntil) return;
     if (m.type === 'aim' && ['angle', 'pull', 'elev', 'side', 'top'].every(k => Number.isFinite(m[k]))) {
-      all({ type: 'aim', angle: m.angle, pull: m.pull, elev: m.elev, side: m.side, top: m.top }, ws);
+      all(r, { type: 'aim', angle: m.angle, pull: m.pull, elev: m.elev, side: m.side, top: m.top }, ws);
     } else if (m.type === 'place' && place(state, m.x, m.z)) {
-      sync();
+      sync(r);
     } else if (m.type === 'shot' && validShot(m.shot)) {
       const before = cloneState(state);
       const { time } = playShot(state, m.shot);
-      busyUntil = Date.now() + time * 900;
-      if (state.winner !== null) seats[state.winner].wins++;
-      all({ type: 'shot', shot: m.shot, before, after: state, ...info() });
+      r.busyUntil = Date.now() + time * 900;
+      if (state.winner !== null) r.seats[state.winner].wins++;
+      all(r, { type: 'shot', shot: m.shot, before, after: state, ...info(r) });
     }
   });
   ws.on('close', () => {
-    if (seat >= 0 && seats[seat].ws === ws) { seats[seat].ws = null; sync(); }
+    if (!r) return;
+    r.members.delete(ws);
+    all(r, { type: 'gone', id });
+    if (seat >= 0 && r.seats[seat].ws === ws) { r.seats[seat].ws = null; sync(r); }
+    // sala vazia some depois de 10 minutos (dá tempo de reconectar)
+    if (!r.members.size) r.expires = setTimeout(() => rooms.delete(r.name), 10 * 60000).unref();
   });
 });
 

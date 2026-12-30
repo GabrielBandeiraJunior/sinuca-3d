@@ -9,8 +9,17 @@ const $ = id => document.getElementById(id);
 const panel = $('radio'), list = $('queue'), note = $('radionote');
 let state = null, receivedAt = 0, loaded = null, audio = null, fx = null, yt = null, ytReady = null, ytVid = null;
 
-const send = msg => fetch('/radio', { method: 'POST', headers: { 'X-Sinuca': '1' }, body: JSON.stringify(msg) })
-  .then(async r => { note.textContent = r.ok ? '' : await r.text(); return r.ok; }).catch(() => { note.textContent = 'Sem resposta do servidor.'; });
+// sozinho, o rádio é o do servidor local; numa sala, é o da sala
+let roomSend = null, localState = null;
+const send = msg => roomSend ? Promise.resolve(roomSend(msg), note.textContent = '').then(() => true)
+  : fetch('/radio', { method: 'POST', headers: { 'X-Sinuca': '1' }, body: JSON.stringify(msg) })
+    .then(async r => { note.textContent = r.ok ? '' : await r.text(); return r.ok; }).catch(() => { note.textContent = 'Sem resposta do servidor.'; });
+export function setRadioRoom(sendToRoom) {
+  roomSend = sendToRoom;
+  if (!sendToRoom && localState) show(localState);
+}
+export const radioError = text => { note.textContent = text; };
+export function show(next) { state = next; receivedAt = Date.now(); draw(); apply(); }
 
 // ---------- menu ----------
 export function openRadio(x, y) {
@@ -156,7 +165,7 @@ async function apply() {
   mix();
 }
 
-events.addEventListener('radio', e => { state = JSON.parse(e.data); receivedAt = Date.now(); draw(); apply(); });
+events.addEventListener('radio', e => { localState = JSON.parse(e.data); if (!roomSend) show(localState); });
 setInterval(apply, 4000); // corrige atrasos
 setInterval(mix, 200); // acompanha a câmera
 addEventListener('pointerdown', () => { ctx?.resume(); if (state?.playing) apply(); }); // navegador só libera som depois de um clique

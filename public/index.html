@@ -32,6 +32,23 @@
   .balls.out .mini { opacity: .55; }
   #tools { position: fixed; left: 14px; top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
   #tools button { padding: 6px 14px; font-size: 13px; }
+  #menu { overflow-y: auto; justify-content: safe center !important; }
+  #menu #rooms button { width: auto; }
+  #settings { z-index: 7; max-height: 82vh; overflow-y: auto; }
+  #settings h4 { margin: 8px 0 2px; color: #ffd98a; }
+  #settings select { max-width: 170px; }
+  #settings small { display: block; max-width: 300px; opacity: .8; }
+  #walkbar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 3; white-space: nowrap; }
+  #walkbar button { padding: 7px 11px; font-size: 13px; }
+  #walkbar .act, #walkbar [hidden] { display: none; }
+  .walking #walkbar .act:not([hidden]) { display: inline-block; }
+  .walking #spin, .walking #power, .walking #help, .walking .side { display: none; }
+  #rooms { display: flex; flex-direction: column; gap: 6px; align-items: center; width: 420px; max-width: 92vw; }
+  #newroom, #roomlist div { display: flex; gap: 6px; align-items: center; width: 100%; }
+  #roomlist { width: 100%; max-height: 22vh; overflow-y: auto; }
+  #roomname, #roomlist span { flex: 1; min-width: 0; text-align: left; }
+  #roomname { padding: 8px 10px; border-radius: 8px; border: 0; }
+  #roomlist span { font-size: 13px; }
   #radio { position: fixed; width: 300px; z-index: 6; padding: 12px; border-radius: 14px; font-size: 13px; color: #f4efe0;
     background: linear-gradient(#3a1a14f5, #1d100cf5); border: 1px solid #b08a4a; box-shadow: 0 14px 40px #000a; }
   #radio[hidden] { display: none; }
@@ -52,7 +69,7 @@
   #link { padding: 6px 8px; border-radius: 8px; border: 1px solid #b08a4a; background: #f4efe0; color: #222; }
   #radionote:not(:empty) { margin-top: 6px; color: #ffc14d; }
   #yt { position: fixed; left: -9999px; top: 0; width: 220px; height: 200px; } /* toca fora da tela */
-  #settings { left: 180px; top: 10px; display: none; z-index: 3; width: 230px; }
+  #settings { left: 200px; top: 10px; display: none; z-index: 7; width: 300px; }
   #settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
   #settings input { width: 110px; }
   #banner { position: fixed; top: 24%; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 800; text-align: center; max-width: 80vw; padding: 14px 26px; border-radius: 14px; background: rgba(150, 30, 30, .9); pointer-events: none; opacity: 0; transition: opacity .25s; }
@@ -72,7 +89,7 @@
 <body>
 <div id="hud" class="box"><span class="p" id="p0"></span><span class="p" id="p1"></span><div id="msg"></div><button id="again">Jogar de novo</button></div>
 <div id="tools">
-  <button id="gear">⚙ Ajustes</button>
+  <button id="gear">⚙ Configurações</button>
   <button id="replay" hidden>⟲ Replay (R)</button>
   <button id="undo" hidden>↶ Desfazer (Z)</button>
   <button id="rack" hidden>Arrumar as bolas</button>
@@ -90,6 +107,14 @@
 </div>
 <div id="yt"><div id="ytplayer"></div></div>
 <div id="banner"></div>
+<div id="walkbar">
+  <button id="walkbtn" hidden></button>
+  <button id="sitbtn" class="act" hidden></button>
+  <button id="smokebtn" class="act">🚬 Cigarro (1)</button>
+  <button class="act" data-drink="1">🍺 Cerveja (2)</button>
+  <button class="act" data-drink="2">🥃 Cachaça (3)</button>
+  <button class="act" data-drink="3">🍹 Caipirinha (4)</button>
+</div>
 <div id="side0" class="box side"></div><div id="side1" class="box side"></div>
 <div id="help" class="box">
   <b>Botão direito</b>: girar a mira / câmera (<b>Shift</b>: ajuste fino)<br>
@@ -98,6 +123,7 @@
   <b>W / S</b>: inclinar o taco (salto, massé)<br>
   <b>Roda</b>: zoom · <b>V</b>: vista de cima<br>
   <b>Botão direito no rádio</b>: músicas<br>
+  <b>F</b>: passear pelo bar (<b>W A S D</b> anda, <b>E</b> senta)<br>
   <b>Fora da sua vez</b>: arraste para girar livremente<br>
   <b>Esc</b>: cancelar tacada / menu<br>
   <b>Bola na mão</b>: clique na mesa, atrás da linha<br>
@@ -114,7 +140,12 @@
   <button data-mode="bot" data-level="medio">Contra o bot: médio</button>
   <button data-mode="bot" data-level="dificil">Contra o bot: difícil</button>
   <button data-mode="treino">Treino livre</button>
-  <button data-mode="lan">Partida em rede (Radmin)</button>
+  <div id="rooms">
+    <b>Salas em rede (Radmin)</b>
+    <form id="newroom"><input id="roomname" placeholder="Nome da sala" maxlength="16" autocomplete="off"><button type="submit">Criar / entrar</button></form>
+    <div id="roomlist"></div>
+  </div>
+  <button id="menugear" type="button">⚙ Configurações</button>
   <div id="update"><p id="friend"></p><p id="version"></p><a href="https://github.com/GabrielBandeiraJunior/sinuca-3d/releases/latest/download/Sinuca.exe" target="_blank" rel="noopener">⬇ Baixar a versão mais recente</a></div>
 </div>
 <script type="module" src="./main.js"></script>

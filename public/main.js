@@ -6,7 +6,9 @@ import { initSound, play, rolling } from './sound.js';
 import { prefs } from './settings.js';
 import { newState, place, beginShot, endShot, cloneState, minElevation } from './shared/game.js';
 import { radio } from './bar.js';
-import { openRadio, closeRadio } from './radio-ui.js';
+import { openRadio, closeRadio, setRadioRoom, radioError, show as showRadio } from './radio-ui.js';
+import * as people from './people.js';
+import { graphics, applyGraphics } from './graphics.js';
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 2000, MAX_POWER = 6;
@@ -23,8 +25,17 @@ const myName = () => $('name').value.replace(/[<>&"']/g, '').trim().slice(0, 16)
 $('name').value = localStorage.name || '';
 $('name').oninput = () => { localStorage.name = myName(); };
 
+// passear pelo bar: câmera atrás do seu personagem
+const walk = people.walk;
+let walkDist = 1.7, walkPitch = 0.3, room = '', playing = true, posed = '', posedAt = 0;
+function setWalk(on) {
+  walk.on = on && !!mode;
+  document.body.classList.toggle('walking', walk.on);
+  if (walk.on) { drag = null; pull = 0; topView = false; snap = true; if (Math.abs(people.me.x) < 1.35 && Math.abs(people.me.z) < 0.8) people.me.z = 1.5; }
+}
+const spectator = () => mode === 'lan' && seat < 0;
 const myTurn = () => mode === 'local' || mode === 'treino' || (mode === 'bot' && state.turn === 0) || (mode === 'lan' && state.turn === seat);
-const canAct = () => mode && !anim && state.winner === null && myTurn() && (mode !== 'lan' || players.every(Boolean));
+const canAct = () => mode && !walk.on && !anim && state.winner === null && myTurn() && (mode !== 'lan' || players.every(Boolean));
 
 // ---------- fluxo da partida ----------
 function playerName(i) {
@@ -67,11 +78,11 @@ function hud() {
     lastMsg = msg;
     if (mode && (msg.startsWith('Falta') || state.winner !== null)) banner(msg, state.winner !== null);
   }
-  if (mode === 'lan' && !players.every(Boolean)) msg = ws?.readyState === 1 ? 'Esperando o outro jogador entrar...' : 'Conexão perdida. Reconectando...';
-  else if (mode === 'lan' && seat < 0) msg = 'Mesa cheia: você está assistindo.';
+  if (mode === 'lan' && !spectator() && !players.every(Boolean)) msg = ws?.readyState === 1 ? 'Esperando o outro jogador entrar...' : 'Conexão perdida. Reconectando...';
+  else if (spectator()) msg = `Sala ${room}: você está assistindo.`;
   else if (state.inHand && canAct()) msg += ' (bola na mão: clique atrás da linha)';
   $('msg').textContent = msg;
-  $('again').style.display = state.winner !== null ? 'inline-block' : 'none';
+  $('again').style.display = state.winner !== null && !spectator() ? 'inline-block' : 'none';
   buttons();
 }
 
@@ -173,6 +184,7 @@ function start(m, lv) {
   mode = m; level = lv || level;
   initSound();
   $('menu').style.display = 'none';
+  setWalk(false); people.clearOthers(); setRadioRoom(null); posed = '';
   bot?.terminate(); botAim = anim = null;
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   state = newState(); seat = 0; players = [true, true];
@@ -187,11 +199,19 @@ function start(m, lv) {
 function connect() {
   players = [false, false];
   ws = new WebSocket(`ws://${location.host}`);
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', token, name: myName() }));
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ type: 'join', token, name: myName(), room, play: playing }));
+    setRadioRoom(msg => ws.readyState === 1 && ws.send(JSON.stringify({ type: 'radio', msg })));
+    posed = '';
+  };
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data);
     if (m.names) { names = m.names; wins = m.wins; }
-    if (m.type === 'welcome') seat = m.seat;
+    if (m.type === 'welcome') { seat = m.seat; if (seat < 0) setWalk(true); }
+    else if (m.type === 'pose') return people.addOther(m);
+    else if (m.type === 'gone') return people.removeOther(m.id);
+    else if (m.type === 'radio') return showRadio(m.radio);
+    else if (m.type === 'radioerror') return radioError(m.text);
     else if (m.type === 'aim') remoteAim = m;
     else if (m.type === 'state') {
       const turnChanged = m.state.turn !== state.turn || m.state.breakShot !== state.breakShot;
@@ -201,6 +221,7 @@ function connect() {
     hud();
   };
   ws.onclose = () => { // tenta voltar sozinho; o servidor guarda a partida
+    people.clearOthers();
     endReplay(); state.msg = 'Conexão perdida. Reconectando...'; players = [false, false]; hud();
     retry = setTimeout(connect, 2000);
   };
@@ -213,7 +234,7 @@ function shoot(power) {
 }
 
 // câmera presa atrás da branca: só quando é você quem está mirando
-const aiming = () => !!mode && !anim && state.winner === null && state.balls[0].in && myTurn();
+const aiming = () => !!mode && !walk.on && !anim && state.winner === null && state.balls[0].in && myTurn();
 
 // ---------- controles ----------
 const dot = $('dot'), ballEl = $('ball');
@@ -228,7 +249,32 @@ ballEl.onpointerdown = e => { ballEl.setPointerCapture(e.pointerId); pickSpin(e)
 ballEl.onpointermove = e => e.buttons && pickSpin(e);
 function setElev(v) { elev = Math.max(0, Math.min(70, v)); $('elev').value = elev; $('elevTxt').textContent = Math.round(elev) + '°'; }
 $('elev').oninput = e => setElev(+e.target.value);
-$('menu').onclick = e => { const b = e.target.closest('button'); if (b) start(b.dataset.mode, b.dataset.level); };
+$('menu').onclick = e => { const b = e.target.closest('button[data-mode]'); if (b) start(b.dataset.mode, b.dataset.level); };
+
+// ---------- salas ----------
+async function listRooms() {
+  if ($('menu').style.display === 'none') return;
+  const list = await fetch('/rooms').then(r => r.json()).catch(() => []);
+  $('roomlist').replaceChildren(...list.map(r => {
+    const row = document.createElement('div'), label = document.createElement('span');
+    label.textContent = `${r.name} · ${r.players.join(' x ') || 'mesa livre'} · ${r.people} na sala`;
+    const go = (text, play) => Object.assign(document.createElement('button'), { textContent: text, onclick: () => enter(r.name, play) });
+    row.append(label);
+    if (r.players.length < 2) row.append(go('Jogar', true));
+    row.append(go('Só entrar', false));
+    return row;
+  }));
+}
+function enter(name, play) { room = name; playing = play; start('lan'); }
+$('newroom').onsubmit = e => { e.preventDefault(); enter($('roomname').value.trim() || 'Salão', true); };
+setInterval(listRooms, 2000); listRooms();
+
+// ---------- ações no bar ----------
+$('walkbtn').onclick = () => setWalk(!walk.on);
+$('sitbtn').onclick = people.sit;
+$('smokebtn').onclick = people.smoke;
+for (const b of document.querySelectorAll('[data-drink]')) b.onclick = () => people.drink(+b.dataset.drink);
+addEventListener('contextmenu', e => { if (!e.target.closest?.('input[type=text], input:not([type])')) e.preventDefault(); });
 $('again').onclick = () => mode === 'lan' ? ws.send('{"type":"restart"}') : start(mode, level);
 $('replay').onclick = replay; $('undo').onclick = undo; $('rack').onclick = rack;
 
@@ -251,6 +297,11 @@ canvas.onpointermove = e => {
   if (!drag) return;
   if (drag.button === -1) { const p = moving && tablePoint(e); if (p) moveBall(moving, p); return; }
   drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
+  if (walk.on) {
+    freeYaw += e.movementX * 0.005 * prefs.aim;
+    walkPitch = Math.max(-0.05, Math.min(1.2, walkPitch + e.movementY * 0.004 * prefs.aim));
+    return;
+  }
   if (drag.button === 0 && aiming()) {
     if (canAct()) {
       pull = Math.max(0, Math.min(1, (e.clientY - drag.y) / 260 * prefs.power));
@@ -288,7 +339,8 @@ canvas.onpointerup = e => {
 addEventListener('wheel', e => {
   if (e.target.closest?.('#settings, #menu, #radio')) return;
   const k = 1 + Math.sign(e.deltaY) * 0.1;
-  if (aiming()) dist = Math.max(0.25, Math.min(1.3, dist * k));
+  if (walk.on) walkDist = Math.max(0.6, Math.min(3, walkDist * k));
+  else if (aiming()) dist = Math.max(0.25, Math.min(1.3, dist * k));
   else freeDist = Math.max(0.35, Math.min(3.8, freeDist * k));
 });
 addEventListener('keydown', e => {
@@ -296,6 +348,12 @@ addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
   const k = e.key.toLowerCase();
   keys.add(k);
+  if (k === 'f' && mode && !spectator()) setWalk(!walk.on);
+  if (walk.on) {
+    if (k === 'e') people.sit();
+    if (k === '1') people.smoke();
+    if (k >= '2' && k <= '4') people.drink(+k - 1);
+  }
   if (k === 'r') replay();
   if (k === 'z') undo();
   if (k === 'v') topView = !topView;
@@ -310,12 +368,14 @@ addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 const target = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3();
 let last = performance.now(), sent = 0;
 function frame(now) {
+  if (graphics.fps && now - last < 1000 / graphics.fps - 2) return requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const fine = (keys.has('shift') ? 0.02 : 0.12) * dt * prefs.aim;
-  if (!topView && (keys.has('a') || keys.has('arrowleft'))) yaw -= fine;
-  if (!topView && (keys.has('d') || keys.has('arrowright'))) yaw += fine;
-  if (keys.has('w')) setElev(elev + 30 * dt);
-  if (keys.has('s')) setElev(elev - 30 * dt);
+  if (walk.on) people.move(dt, keys, freeYaw);
+  if (!walk.on && !topView && (keys.has('a') || keys.has('arrowleft'))) yaw -= fine;
+  if (!walk.on && !topView && (keys.has('d') || keys.has('arrowright'))) yaw += fine;
+  if (!walk.on && keys.has('w')) setElev(elev + 30 * dt);
+  if (!walk.on && keys.has('s')) setElev(elev - 30 * dt);
 
   if (anim) {
     anim.acc += dt; anim.strike += dt;
@@ -348,7 +408,7 @@ function frame(now) {
   const clear = (a, e, s = 0, t = 0) => mode && !anim && cue.in ? Math.max(e, minElevation(state.balls, a, s, t)) : e;
   const shownElev = clear(yaw, elev, side, top);
   $('elevTxt').textContent = Math.round(shownElev) + '°' + (shownElev > elev + 6 ? ' (taco apoiado por cima)' : '');
-  cueStick.visible = !(topView && canAct()) && !!mode && !anim && state.winner === null && cue.in;
+  cueStick.visible = !(topView && canAct()) && !(walk.on && myTurn()) && !!mode && !anim && state.winner === null && cue.in;
   if (cueStick.visible) {
     if (botAim) setCue(cue, yaw, clear(yaw, botAim.elev, 0, botAim.top), 0, botAim.top, Math.max(0, Math.sin(botAim.t * 3)) * 0.12);
     else if (!myTurn() && remoteAim) {
@@ -363,8 +423,12 @@ function frame(now) {
 
   // câmera atrás da branca enquanto mira; abre para mostrar a jogada
   const mine = aiming();
-  if (mine) freeYaw = yaw; // ao sair da mira, a câmera livre parte do mesmo lado
-  if (topView) { eye.set(0, Math.max(2.4, 3.2 / camera.aspect) * (mine ? 1 : freeDist / 2.2), 0.001); target.set(0, 0, 0); }
+  if (walk.on) {
+    const { x, z } = people.me, d = walkDist, c = Math.cos(walkPitch), height = people.me.sit >= 0 ? 0.3 : 0.62;
+    target.set(x + Math.cos(freeYaw) * 0.25, height, z + Math.sin(freeYaw) * 0.25);
+    eye.set(Math.max(-4.5, Math.min(4.5, x - Math.cos(freeYaw) * c * d)), height + Math.sin(walkPitch) * d + 0.15, Math.max(-3.9, Math.min(3.9, z - Math.sin(freeYaw) * c * d)));
+  } else if (mine) freeYaw = yaw; // ao sair da mira, a câmera livre parte do mesmo lado
+  if (walk.on) {} else if (topView) { eye.set(0, Math.max(2.4, 3.2 / camera.aspect) * (mine ? 1 : freeDist / 2.2), 0.001); target.set(0, 0, 0); }
   else {
     const a = mine ? yaw : freeYaw, d = mine ? dist : freeDist, p = mine ? Math.min(pitch, 0.55) : freePitch;
     const ahead = mine ? 0.25 * Math.min(1, d) : 0;
@@ -375,12 +439,23 @@ function frame(now) {
   snap = false;
   camera.position.lerp(eye, k); look.lerp(target, k); camera.lookAt(look);
   $('fill').style.height = pull * 100 + '%';
+  people.updatePeople(dt);
+  const hint = walk.on ? people.seatHint() : null;
+  $('sitbtn').hidden = !hint; if (hint) $('sitbtn').textContent = '🪑 ' + hint;
+  $('walkbtn').hidden = !mode || spectator(); $('walkbtn').textContent = walk.on ? '🎱 Voltar à mesa (F)' : '🚶 Passear (F)';
+  // conta aos outros onde você está (parado, só de vez em quando)
+  if (mode === 'lan' && ws?.readyState === 1 && now - posedAt > 90) {
+    const mineNow = !walk.on && seat >= 0 && state.turn === seat && !anim && cue.in ? { ...people.pose(), ...people.atTable(cue, yaw) } : people.pose();
+    const text = JSON.stringify({ type: 'pose', ...mineNow });
+    if (text !== posed || now - posedAt > 2000) { ws.send(text); posed = text; posedAt = now; }
+  }
   lamp.visible = camera.position.y < 1.4; // some quando a câmera passa da altura dela; as luzes continuam
   updateFalls(dt);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
+applyGraphics();
 camera.position.set(-2, 1.4, 1.2);
 syncBalls(state.balls); hud();
 requestAnimationFrame(frame);

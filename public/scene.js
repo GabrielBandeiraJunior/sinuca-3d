@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { R, TABLE, NOSE, CUSHIONS, POCKETS } from './shared/physics.js';
 
 const HL = TABLE.L / 2, HW = TABLE.W / 2;
-export const renderer = new THREE.WebGLRenderer({ antialias: true });
+const chosen = JSON.parse(localStorage.graphics || '{}'); // antialias e placa só mudam ao recarregar
+export const renderer = new THREE.WebGLRenderer({ antialias: chosen.antialias !== 0, powerPreference: chosen.power || 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;

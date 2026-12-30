@@ -1,5 +1,6 @@
 // Ajustes do jogador (sensibilidade e volumes), guardados no navegador
 import { volume } from './sound.js';
+import { graphicsPanel } from './graphics.js';
 
 export const prefs = { aim: 1, power: 1 };
 const saved = JSON.parse(localStorage.prefs || '{}');
@@ -9,7 +10,11 @@ const sliders = [
   ['Caçapa', volume, 'pocket'], ['Rolamento', volume, 'roll'], ['Quique e chão', volume, 'other'], ['Rádio (só para você)', volume, 'music', 0, 1],
 ];
 const panel = document.getElementById('settings');
+const heading = text => panel.append(Object.assign(document.createElement('h4'), { textContent: text }));
+graphicsPanel(panel);
+heading('Controles');
 for (const [label, obj, key, min = 0, max = 1.5] of sliders) {
+  if (key === 'master') heading('Volume');
   if (Number.isFinite(saved[key])) obj[key] = saved[key];
   const row = document.createElement('label'), input = document.createElement('input');
   Object.assign(input, { type: 'range', min, max, step: 0.05, value: obj[key] });
@@ -53,4 +58,7 @@ function autoUpdate(latest, version) {
   };
 }
 
-document.getElementById('gear').onclick = () => { panel.style.display = panel.style.display === 'block' ? 'none' : 'block'; };
+const toggle = () => { panel.style.display = panel.style.display === 'block' ? 'none' : 'block'; };
+document.getElementById('gear').onclick = toggle;
+document.getElementById('menugear').onclick = toggle;
+addEventListener('keydown', e => { if (e.key === 'Escape') panel.style.display = 'none'; });
