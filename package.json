@@ -1,1 +1,19 @@
-{"name":"sinuca-lan","version":"1.0.0","private":true,"type":"module","scripts":{"start":"node server.js","test":"node test.js"},"dependencies":{"ws":"^8"}}
+{
+  "name": "sinuca-lan",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js",
+    "exe": "node build-exe.js",
+    "release": "node release.js"
+  },
+  "dependencies": {
+    "ws": "^8"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6"
+  }
+}

@@ -1,8 +1,9 @@
-// Controles, câmera, sons e os três modos de jogo
+// Controles, câmera, sons e modos de jogo
 import * as THREE from 'three';
-import { renderer, scene, camera, cueStick, setCue, syncBalls, lamp } from './scene.js';
+import { renderer, scene, camera, cueStick, setCue, syncBalls, lamp, updateFalls } from './scene.js';
 import { R, step, isMoving } from './shared/physics.js';
 import { initSound, play, rolling } from './sound.js';
+import { prefs } from './settings.js';
 import { newState, place, beginShot, endShot, cloneState, minElevation } from './shared/game.js';
 
 const $ = id => document.getElementById(id);
@@ -12,15 +13,20 @@ let bot = null, botAim = null;
 let yaw = 0, pitch = 0.3, dist = 0.9, topView = false, snap = false;
 let side = 0, top = 0, elev = 0, pull = 0, drag = null, remoteAim = null;
 const keys = new Set();
+let names = [], wins = [0, 0], counted = false, lastShot = null, replaying = null, moving = null, lastMsg = '', bannerTimer = 0, retry = 0;
+const token = sessionStorage.token ??= Math.random().toString(36).slice(2) + Date.now().toString(36);
+const myName = () => $('name').value.replace(/[<>&"']/g, '').trim().slice(0, 16);
+$('name').value = localStorage.name || '';
+$('name').oninput = () => { localStorage.name = myName(); };
 
-const myTurn = () => mode === 'local' || (mode === 'bot' && state.turn === 0) || (mode === 'lan' && state.turn === seat);
+const myTurn = () => mode === 'local' || mode === 'treino' || (mode === 'bot' && state.turn === 0) || (mode === 'lan' && state.turn === seat);
 const canAct = () => mode && !anim && state.winner === null && myTurn() && (mode !== 'lan' || players.every(Boolean));
 
 // ---------- fluxo da partida ----------
 function playerName(i) {
-  if (mode === 'bot') return i ? `Bot (${level.replace('facil', 'fácil').replace('medio', 'médio').replace('dificil', 'difícil')})` : 'Você';
-  if (mode === 'lan') return i === seat ? `Jogador ${i + 1} (você)` : `Jogador ${i + 1}`;
-  return `Jogador ${i + 1}`;
+  if (mode === 'bot') return i ? `Bot (${level.replace('facil', 'fácil').replace('medio', 'médio').replace('dificil', 'difícil')})` : myName() || 'Você';
+  if (mode === 'lan') return (names[i] || `Jogador ${i + 1}`) + (i === seat ? ' (você)' : '');
+  return i === 0 && myName() || `Jogador ${i + 1}`;
 }
 const COLORS = ['', '#f2b807', '#1456c4', '#d62828', '#5a2a8c', '#f26a1b', '#117a3d', '#7a1420', '#111111'];
 function miniBall(n) {
@@ -48,15 +54,65 @@ function hud() {
   panels();
   for (let i = 0; i < 2; i++) {
     const g = state.groups[i];
-    $('p' + i).textContent = `${playerName(i)}: ${g || 'grupo em aberto'}`;
+    $('p' + i).textContent = `${playerName(i)} · ${g || 'grupo em aberto'} · ${wins[i]} vitória${wins[i] === 1 ? '' : 's'}`;
     $('p' + i).className = 'p' + (state.turn === i ? ' on' : '');
   }
-  let msg = mode === 'bot' ? state.msg.replace('Vez do Jogador 1', 'Sua vez').replace('Vez do Jogador 2', 'Vez do bot').replace('Jogador 1', 'Você').replace('Jogador 2', 'O bot') : state.msg;
-  if (mode === 'lan' && seat < 0) msg = 'Mesa cheia: você está assistindo.';
-  else if (mode === 'lan' && !players.every(Boolean)) msg = 'Esperando o outro jogador entrar...';
+  if (state.winner !== null && !counted && mode !== 'lan' && mode !== 'treino') { counted = true; wins[state.winner]++; return hud(); }
+  let msg = state.msg.replace(/Jogador ([12])/g, (_, n) => playerName(n - 1));
+  if (msg !== lastMsg && !replaying) { // falta e vitória aparecem grandes no meio da tela
+    lastMsg = msg;
+    if (mode && (msg.startsWith('Falta') || state.winner !== null)) banner(msg, state.winner !== null);
+  }
+  if (mode === 'lan' && !players.every(Boolean)) msg = ws?.readyState === 1 ? 'Esperando o outro jogador entrar...' : 'Conexão perdida. Reconectando...';
+  else if (mode === 'lan' && seat < 0) msg = 'Mesa cheia: você está assistindo.';
   else if (state.inHand && canAct()) msg += ' (bola na mão: clique atrás da linha)';
   $('msg').textContent = msg;
   $('again').style.display = state.winner !== null ? 'inline-block' : 'none';
+  buttons();
+}
+
+function banner(text, win) {
+  const el = $('banner');
+  el.textContent = text; el.className = 'show' + (win ? ' win' : '');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => { el.className = win ? 'win' : ''; }, win ? 6000 : 3500);
+}
+
+const canReplay = () => !!lastShot && !anim && !botAim && (mode !== 'bot' || state.turn === 0 || state.winner !== null);
+function buttons() {
+  $('replay').hidden = !canReplay();
+  $('undo').hidden = !(mode === 'treino' && lastShot && !anim);
+  $('rack').hidden = mode !== 'treino';
+}
+
+// ---------- replay e treino ----------
+function replay() {
+  if (!canReplay()) return;
+  replaying = state;
+  state = cloneState(lastShot.before);
+  anim = { rec: beginShot(state, lastShot.shot), acc: 0 };
+  syncBalls(state.balls);
+  play('cue', lastShot.shot.power * 1.3, state.balls[0].x);
+  banner('Replay', true); buttons();
+}
+function endReplay() {
+  if (!replaying) return;
+  state = replaying; replaying = anim = null;
+  syncBalls(state.balls); hud();
+}
+function undo() {
+  if (mode !== 'treino' || anim || !lastShot) return;
+  state = cloneState(lastShot.before); lastShot = null;
+  syncBalls(state.balls); faceCue(); hud();
+}
+function rack() {
+  if (anim) return;
+  state = newState(); state.msg = 'Treino livre.'; lastShot = null;
+  syncBalls(state.balls); faceCue(); hud();
+}
+function moveBall(b, p) {
+  const x = Math.max(-1.12 + R, Math.min(1.12 - R, p.x)), z = Math.max(-0.56 + R, Math.min(0.56 - R, p.z));
+  if (state.balls.every(o => o === b || !o.in || Math.hypot(o.x - x, o.z - z) >= 2 * R)) { b.x = x; b.z = z; syncBalls(state.balls); }
 }
 
 function faceCue() {
@@ -68,7 +124,9 @@ function faceCue() {
 }
 
 function startShot(shot, from, after) {
+  endReplay();
   if (from) state = cloneState(from);
+  lastShot = { before: cloneState(state), shot };
   const rec = beginShot(state, shot);
   anim = { rec, after, acc: 0, strike: 0 };
   syncBalls(state.balls);
@@ -79,9 +137,19 @@ function startShot(shot, from, after) {
 }
 
 function finishShot() {
+  if (replaying) return endReplay();
   const { rec, after } = anim;
   anim = null;
-  if (after) state = after; else endShot(state, rec);
+  if (after) state = after;
+  else if (mode !== 'treino') endShot(state, rec);
+  else { // treino: sem regras; só a branca volta
+    for (const b of state.balls) b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0;
+    state.breakShot = false; state.msg = 'Treino livre.';
+    if (!state.balls[0].in) {
+      state.inHand = true;
+      for (let i = 0; i < 40 && !place(state, -0.56 - (i % 8) * 0.06, (Math.floor(i / 8) - 2) * 0.07); i++);
+    }
+  }
   syncBalls(state.balls);
   faceCue(); hud(); askBot();
 }
@@ -104,25 +172,34 @@ function start(m, lv) {
   bot?.terminate(); botAim = anim = null;
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   state = newState(); seat = 0; players = [true, true];
-  if (m === 'lan') connect();
+  clearTimeout(retry); lastShot = replaying = null; counted = false; lastMsg = state.msg; $('banner').className = '';
+  if (mode !== start.last) wins = [0, 0];
+  start.last = mode; names = [];
+  if (m === 'treino') state.msg = 'Treino livre.';
+  if (m === 'lan') { seat = -1; connect(); }
   syncBalls(state.balls); faceCue(); hud();
 }
 
 function connect() {
   players = [false, false];
   ws = new WebSocket(`ws://${location.host}`);
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'join', token, name: myName() }));
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data);
+    if (m.names) { names = m.names; wins = m.wins; }
     if (m.type === 'welcome') seat = m.seat;
     else if (m.type === 'aim') remoteAim = m;
     else if (m.type === 'state') {
       const turnChanged = m.state.turn !== state.turn || m.state.breakShot !== state.breakShot;
-      players = m.players; anim = null; state = m.state; syncBalls(state.balls);
+      players = m.players; endReplay(); anim = null; state = m.state; syncBalls(state.balls);
       if (turnChanged) faceCue();
     } else if (m.type === 'shot') { if (anim) state = anim.after; anim = null; startShot(m.shot, m.before, m.after); }
     hud();
   };
-  ws.onclose = () => { state.msg = 'Conexão perdida. Aperte Esc e entre de novo.'; players = [true, true]; seat = -2; hud(); };
+  ws.onclose = () => { // tenta voltar sozinho; o servidor guarda a partida
+    endReplay(); state.msg = 'Conexão perdida. Reconectando...'; players = [false, false]; hud();
+    retry = setTimeout(connect, 2000);
+  };
 }
 
 function shoot(power) {
@@ -146,6 +223,7 @@ function setElev(v) { elev = Math.max(0, Math.min(70, v)); $('elev').value = ele
 $('elev').oninput = e => setElev(+e.target.value);
 $('menu').onclick = e => { const b = e.target.closest('button'); if (b) start(b.dataset.mode, b.dataset.level); };
 $('again').onclick = () => mode === 'lan' ? ws.send('{"type":"restart"}') : start(mode, level);
+$('replay').onclick = replay; $('undo').onclick = undo; $('rack').onclick = rack;
 
 const canvas = renderer.domElement, ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -R);
 function tablePoint(e) {
@@ -156,18 +234,24 @@ canvas.oncontextmenu = e => e.preventDefault();
 canvas.onpointerdown = e => {
   canvas.setPointerCapture(e.pointerId);
   drag = { button: e.button, x: e.clientX, y: e.clientY, moved: 0 };
+  if (mode === 'treino' && e.ctrlKey && !anim) {
+    const p = tablePoint(e);
+    moving = p && state.balls.find(b => b.in && Math.hypot(b.x - p.x, b.z - p.z) < 2 * R);
+    drag.button = -1;
+  }
 };
 canvas.onpointermove = e => {
   if (!drag) return;
+  if (drag.button === -1) { const p = moving && tablePoint(e); if (p) moveBall(moving, p); return; }
   drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
   if (drag.button === 0) {
     if (canAct()) {
-      pull = Math.max(0, Math.min(1, (e.clientY - drag.y) / 260));
+      pull = Math.max(0, Math.min(1, (e.clientY - drag.y) / 260 * prefs.power));
       if (pull > 0.02 && topView) { topView = false; snap = true; }
     }
   } else if (!(topView && canAct())) {
-    yaw += e.movementX * (e.shiftKey ? 0.0006 : 0.005);
-    pitch = Math.max(0.07, Math.min(1.45, pitch + e.movementY * 0.004));
+    yaw += e.movementX * (e.shiftKey ? 0.0006 : 0.005) * prefs.aim;
+    pitch = Math.max(0.07, Math.min(1.45, pitch + e.movementY * 0.004 * prefs.aim));
   }
 };
 canvas.onpointerup = e => {
@@ -181,12 +265,15 @@ canvas.onpointerup = e => {
       }
     }
   }
-  drag = null; if (!anim) pull = 0;
+  drag = moving = null; if (!anim) pull = 0;
 };
 canvas.onwheel = e => { dist = Math.max(0.3, Math.min(3.2, dist * (1 + Math.sign(e.deltaY) * 0.1))); };
 addEventListener('keydown', e => {
+  if (e.target.id === 'name') return;
   const k = e.key.toLowerCase();
   keys.add(k);
+  if (k === 'r') replay();
+  if (k === 'z') undo();
   if (k === 'v') topView = !topView;
   if (k === 'escape') {
     if (pull) { pull = 0; drag = null; }
@@ -200,7 +287,7 @@ const target = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.
 let last = performance.now(), sent = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  const fine = (keys.has('shift') ? 0.02 : 0.12) * dt;
+  const fine = (keys.has('shift') ? 0.02 : 0.12) * dt * prefs.aim;
   if (!topView && (keys.has('a') || keys.has('arrowleft'))) yaw -= fine;
   if (!topView && (keys.has('d') || keys.has('arrowright'))) yaw += fine;
   if (keys.has('w')) setElev(elev + 30 * dt);
@@ -210,7 +297,7 @@ function frame(now) {
     anim.acc += dt; anim.strike += dt;
     let n = 0;
     while (anim.acc >= DT && isMoving(state.balls)) {
-      step(state.balls, DT, (type, v, a, b) => { anim.rec.hit(type, v, a, b); if (type === 'pocket' || type === 'off') panels(); if (v > 0.05) play(type, v, a.x); });
+      step(state.balls, DT, (type, v, a, b) => { anim.rec.hit(type, v, a, b); if (!replaying && (type === 'pocket' || type === 'off')) panels(); if (v > 0.05) play(type, v, a.x); });
       anim.acc -= DT;
       if (++n % 8 === 0) syncBalls(state.balls, DT * 8);
     }
@@ -240,10 +327,15 @@ function frame(now) {
   cueStick.visible = !(topView && canAct()) && !!mode && !anim && state.winner === null && cue.in;
   if (cueStick.visible) {
     if (botAim) setCue(cue, yaw, clear(yaw, botAim.elev, 0, botAim.top), 0, botAim.top, Math.max(0, Math.sin(botAim.t * 3)) * 0.12);
-    else if (!myTurn() && remoteAim) setCue(cue, remoteAim.angle, clear(remoteAim.angle, remoteAim.elev), 0, 0, remoteAim.pull * 0.3);
+    else if (!myTurn() && remoteAim) {
+      // mostra o taco e o ponto de contato que o adversário escolheu
+      const r = remoteAim;
+      setCue(cue, r.angle, clear(r.angle, r.elev, r.side, r.top), r.side, r.top, r.pull * 0.3);
+      dot.style.left = 50 + r.side * 90 + '%'; dot.style.top = 50 - r.top * 90 + '%';
+    }
     else setCue(cue, yaw, shownElev, side, top, pull * 0.3);
   }
-  if (mode === 'lan' && canAct() && now - sent > 100) { sent = now; ws.send(JSON.stringify({ type: 'aim', angle: yaw, pull, elev })); }
+  if (mode === 'lan' && canAct() && now - sent > 100) { sent = now; ws.send(JSON.stringify({ type: 'aim', angle: yaw, pull, elev, side, top })); }
 
   // câmera atrás da branca enquanto mira; abre para mostrar a jogada
   if (topView) { eye.set(0, Math.max(2.4, 3.2 / camera.aspect), 0.001); target.set(0, 0, 0); }
@@ -258,6 +350,7 @@ function frame(now) {
   camera.position.lerp(eye, k); look.lerp(target, k); camera.lookAt(look);
   $('fill').style.height = pull * 100 + '%';
   lamp.visible = camera.position.y < 1.4; // some quando a câmera passa da altura dela; as luzes continuam
+  updateFalls(dt);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

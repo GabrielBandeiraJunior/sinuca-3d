@@ -28,6 +28,18 @@
   .mini { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset -3px -4px 6px rgba(0,0,0,.4); }
   .mini i { font: 700 9px system-ui; font-style: normal; color: #111; background: #f6f1e4; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center; }
   .balls.out .mini { opacity: .55; }
+  #tools { position: fixed; left: 14px; top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  #tools button { padding: 6px 14px; font-size: 13px; }
+  #settings { left: 180px; top: 10px; display: none; z-index: 3; width: 230px; }
+  #settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
+  #settings input { width: 110px; }
+  #banner { position: fixed; top: 24%; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 800; text-align: center; max-width: 80vw; padding: 14px 26px; border-radius: 14px; background: rgba(150, 30, 30, .9); pointer-events: none; opacity: 0; transition: opacity .25s; }
+  #banner.win { background: rgba(20, 110, 70, .92); }
+  #banner.show { opacity: 1; }
+  #name { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #456; background: #10151a; color: #eee; width: 254px; text-align: center; }
+  #update { margin-top: 14px; text-align: center; font-size: 13px; color: #9aa; }
+  #update a { color: #7ee2a8; }
+  #update.new a { color: #111; background: #ffd166; padding: 6px 12px; border-radius: 8px; font-weight: 700; text-decoration: none; }
   #menu { inset: 0; border-radius: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(6, 8, 10, .85); }
   button { font: inherit; background: #1d6b45; color: #fff; border: 0; border-radius: 8px; padding: 10px 22px; cursor: pointer; }
   #menu button { width: 280px; }
@@ -37,6 +49,14 @@
 </head>
 <body>
 <div id="hud" class="box"><span class="p" id="p0"></span><span class="p" id="p1"></span><div id="msg"></div><button id="again">Jogar de novo</button></div>
+<div id="tools">
+  <button id="gear">⚙ Ajustes</button>
+  <button id="replay" hidden>⟲ Replay (R)</button>
+  <button id="undo" hidden>↶ Desfazer (Z)</button>
+  <button id="rack" hidden>Arrumar as bolas</button>
+</div>
+<div id="settings" class="box"></div>
+<div id="banner"></div>
 <div id="side0" class="box side"></div><div id="side1" class="box side"></div>
 <div id="help" class="box">
   <b>Botão direito</b>: girar a mira / câmera (<b>Shift</b>: ajuste fino)<br>
@@ -45,18 +65,22 @@
   <b>W / S</b>: inclinar o taco (salto, massé)<br>
   <b>Roda</b>: zoom · <b>V</b>: vista de cima<br>
   <b>Esc</b>: cancelar tacada / menu<br>
-  <b>Bola na mão</b>: clique na mesa, atrás da linha
+  <b>Bola na mão</b>: clique na mesa, atrás da linha<br>
+  <b>Treino</b>: Ctrl + arrastar move uma bola
 </div>
 <div id="spin" class="box">Ponto da tacada<div id="ball"><div id="dot"></div></div>
   Inclinação <span id="elevTxt">0°</span><br><input id="elev" type="range" min="0" max="70" value="0"></div>
 <div id="power" class="box"><div id="fill"></div></div>
 <div id="menu" class="box">
   <h1>Sinuca 3D</h1>
+  <input id="name" maxlength="16" placeholder="Seu nome">
   <button data-mode="local">2 jogadores neste PC</button>
   <button data-mode="bot" data-level="facil">Contra o bot: fácil</button>
   <button data-mode="bot" data-level="medio">Contra o bot: médio</button>
   <button data-mode="bot" data-level="dificil">Contra o bot: difícil</button>
+  <button data-mode="treino">Treino livre</button>
   <button data-mode="lan">Partida em rede (Radmin)</button>
+  <div id="update"><p id="version"></p><a href="https://github.com/GabrielBandeiraJunior/sinuca-3d/releases/latest/download/Sinuca.exe" target="_blank" rel="noopener">⬇ Baixar a versão mais recente</a></div>
 </div>
 <script type="module" src="./main.js"></script>
 </body>

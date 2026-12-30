@@ -17,6 +17,20 @@ npm start
 
 Depois abra `http://localhost:3000`. Para usar outra porta, defina a variável `PORT`.
 
+## Versão .exe
+
+`npm run exe` gera `dist/Sinuca.exe`, que roda sem Node.js instalado: dois cliques abrem o servidor e o navegador. O arquivo não é assinado, então o Windows pode mostrar um aviso na primeira vez (**Mais informações** > **Executar assim mesmo**). A pasta `dist` não vai para o repositório.
+
+## Versões e atualização
+
+O menu mostra a versão do jogo e tem o botão **Baixar a versão mais recente**, que baixa o `Sinuca.exe` da última release. Quando há uma versão nova publicada, o menu avisa. Quem entra pela rede não precisa baixar nada.
+
+Para lançar uma versão (com tudo já salvo em commit e o jogo fechado):
+
+```
+npm run release -- 1.2.0
+```
+
 ## Jogar em rede (Radmin VPN)
 
 1. Os dois abrem o Radmin VPN e entram na mesma rede.
@@ -30,7 +44,15 @@ Os dois primeiros que conectam jogam. Os demais assistem. O servidor valida a ve
 
 - 2 jogadores no mesmo PC
 - Contra o bot: fácil, médio ou difícil
+- Treino livre: `Ctrl` + arrastar move uma bola, `Z` desfaz a tacada, e há um botão para arrumar as bolas
 - Partida em rede
+
+## Recursos
+
+- Nome do jogador e placar de vitórias
+- Replay da última tacada (botão ou `R`)
+- Ajustes (⚙): sensibilidade da mira e da força, e volume de cada tipo de som
+- Na rede, você vê o taco e o ponto de contato do adversário
 
 ## Controles
 
@@ -103,5 +125,5 @@ As constantes ficam no topo de `public/shared/physics.js`: atrito do pano (`MU_S
 ## Limitações
 
 - A conexão pelo Radmin ainda precisa ser testada entre dois PCs.
-- Não há reconexão automática: se a conexão cair, aperte `Esc` e entre de novo.
+- Se a conexão cair, o jogo reconecta sozinho. Se o servidor for fechado, a partida se perde.
 - Desgaste do pano, giz e vibração do taco não são simulados.

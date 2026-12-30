@@ -59,9 +59,15 @@ const woodMat = mat(0xffffff, 0.35, { map: wood });
 const dark = mat(0x050505, 0.9);
 
 // pano, caçapas e linha de saída
-mesh(new THREE.BoxGeometry(TABLE.L + 0.14, 0.03, TABLE.W + 0.14), clothMat, 0, -0.015, 0);
+const slab = new THREE.Shape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => new THREE.Vector2(x * (HL + 0.1), z * (HW + 0.12))));
+for (const p of POCKETS) slab.holes.push(new THREE.Path().absarc(p.x, p.z, p.r, 0, Math.PI * 2, true));
+const clothMap = cloth.clone(); clothMap.repeat.set(3.5, 3.5);
+mesh(new THREE.ExtrudeGeometry(slab, { depth: 0.03, bevelEnabled: false, curveSegments: 32 }).rotateX(Math.PI / 2), mat(0xffffff, 0.95, { map: clothMap }));
 for (const p of POCKETS) {
-  mesh(new THREE.CircleGeometry(p.r, 32).rotateX(-Math.PI / 2), dark, p.x, 0.0006, p.z);
+  // bolsa: fundo escuro e rede
+  mesh(new THREE.CylinderGeometry(p.r, p.r * 0.7, 0.1, 24, 1, true), mat(0x0a0705, 1, { side: THREE.BackSide }), p.x, -0.05, p.z);
+  mesh(new THREE.CylinderGeometry(p.r * 0.98, p.r * 0.68, 0.098, 16, 5, true), new THREE.MeshBasicMaterial({ color: 0x8a7a5c, wireframe: true }), p.x, -0.05, p.z);
+  mesh(new THREE.CircleGeometry(p.r * 0.7, 24).rotateX(-Math.PI / 2), dark, p.x, -0.099, p.z);
   // aro só do lado de fora, para não invadir o caminho das bolas
   const out = Math.atan2(Math.sign(p.z), Math.sign(p.x));
   mesh(new THREE.TorusGeometry(p.r, 0.007, 10, 32, Math.PI).rotateZ(out - Math.PI / 2).rotateX(Math.PI / 2), mat(0x1a1a1a, 0.4), p.x, 0.043, p.z, true);
@@ -127,7 +133,11 @@ for (const s of [-1, 1]) {
   for (const x of [-0.4, 0.4, -0.8, 0.8]) mesh(new THREE.CircleGeometry(0.008, 4).rotateX(-Math.PI / 2), mat(0xf3ead2, 0.3), x * HL, 0.0432, s * oz);
   for (const t of [-1, 1]) mesh(new THREE.CylinderGeometry(0.075, 0.05, 0.7, 20), woodMat, s * (HL), -0.45, t * (HW - 0.02), true);
 }
-mesh(new THREE.BoxGeometry(2 * ox - 0.02, 0.14, 2 * oz - 0.02), mat(0x3a1d0e, 0.5), 0, -0.1, 0, true);
+// saia oca, para sobrar espaço para as bolsas
+for (const s of [-1, 1]) {
+  mesh(new THREE.BoxGeometry(2 * ox, 0.12, 0.025), mat(0x3a1d0e, 0.5), 0, -0.09, s * (oz - 0.02), true);
+  mesh(new THREE.BoxGeometry(0.025, 0.12, 2 * oz - 0.06), mat(0x3a1d0e, 0.5), s * (ox - 0.02), -0.09, 0, true);
+}
 mesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), mat(0x1b1410, 0.9), 0, -0.8, 0);
 export const lamp = mesh(new THREE.BoxGeometry(1.7, 0.06, 0.34), mat(0x14281d, 0.6, { emissive: 0x050805 }), 0, 1.62, 0);
 
@@ -159,9 +169,27 @@ const axis = new THREE.Vector3(), dq = new THREE.Quaternion();
 export function syncBalls(balls, dt = 0) {
   for (const b of balls) {
     const m = ballMeshes[b.n];
-    m.visible = b.in; m.position.set(b.x, b.y, b.z);
+    if (b.in) {
+      m.userData.fall = null; m.visible = true; m.position.set(b.x, b.y, b.z);
+    } else if (m.visible && !m.userData.fall) {
+      // saiu junto a uma caçapa: cai na bolsa; senão (castigo, fora da mesa) só some
+      const p = POCKETS.find(p => Math.hypot(m.position.x - p.x, m.position.z - p.z) < p.r + 0.03);
+      if (p) m.userData.fall = { p, t: 0, v: 0 }; else m.visible = false;
+    }
     const w = Math.hypot(b.wx, b.wy, b.wz);
     if (dt && w > 1e-4) m.quaternion.premultiply(dq.setFromAxisAngle(axis.set(b.wx / w, b.wy / w, b.wz / w), w * dt));
+  }
+}
+
+export function updateFalls(dt) {
+  for (const m of ballMeshes) {
+    const f = m.userData.fall;
+    if (!f || !m.visible) continue;
+    f.t += dt; f.v += 9.8 * dt * 0.5;
+    const k = Math.min(1, dt * 14);
+    m.position.x += (f.p.x - m.position.x) * k; m.position.z += (f.p.z - m.position.z) * k;
+    m.position.y = Math.max(-0.099 + R, m.position.y - f.v * dt);
+    if (f.t > 1.6) { m.visible = false; m.userData.fall = null; }
   }
 }
 

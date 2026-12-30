@@ -64,6 +64,9 @@ export const SOUNDS = Object.keys(RECIPES);
 const LOUD = { ball: 0.9, cue: 0.8, miscue: 0.6, cushion: 0.65, pocket: 0.9, slate: 0.5, off: 0.8 };
 let ctx = null, bus = null, roll = null, buffers = {}, samples = {};
 const lastPlay = {};
+const GROUP = { miscue: 'cue', slate: 'other', off: 'other' };
+export const volume = { master: 1, cue: 1, ball: 1, cushion: 1, pocket: 1, roll: 1, other: 1 };
+const gainOf = type => volume.master * volume[GROUP[type] || type];
 
 // carrega uma gravação, corta o silêncio do começo e iguala o volume
 async function load(name) {
@@ -113,8 +116,8 @@ export function play(type, speed, x = 0) {
   const list = samples[type];
   const buffer = list ? list[Math.random() * list.length | 0] : buffers[type];
   // nunca dois iguais
-  emit(buffer, LOUD[type] * force, side, 0.97 + Math.random() * 0.06);
-  if (type === 'pocket' && samples.inside) emit(samples.inside[0], 0.3, side, 1, 0.25, 1.8);
+  emit(buffer, LOUD[type] * force * gainOf(type), side, 0.97 + Math.random() * 0.06);
+  if (type === 'pocket' && samples.inside) emit(samples.inside[0], 0.3 * gainOf(type), side, 1, 0.25, 1.8);
 }
 
 // toca um buffer; delay e dur em segundos (dur corta com esmaecimento)
@@ -128,5 +131,5 @@ function emit(buffer, volume, side, rate, delay = 0, dur = 0) {
 }
 
 export function rolling(totalSpeed) {
-  if (roll) roll.gain.setTargetAtTime(Math.min(0.14, totalSpeed * 0.022), ctx.currentTime, 0.05);
+  if (roll) roll.gain.setTargetAtTime(Math.min(0.14, totalSpeed * 0.022) * volume.master * volume.roll, ctx.currentTime, 0.05);
 }
