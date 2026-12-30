@@ -33,7 +33,7 @@ npm run release -- 1.2.0
 
 ## Bar e rádio
 
-A mesa fica num boteco, com uma mesinha e um rádio ao lado. Clique com o **botão direito no rádio** (ou no botão **📻 Rádio**) para montar a fila de músicas com links do YouTube ou links diretos de áudio (.mp3). Na rede, a fila é da sala: qualquer jogador adiciona, muda a ordem, toca, pausa e ajusta o volume. Em **⚙ Ajustes** há um volume do rádio só para o seu computador. Precisa de internet. Spotify não é aceito.
+A mesa fica num boteco, com uma mesinha e um rádio ao lado. Clique com o **botão direito no rádio** (ou no botão **📻 Rádio**) para montar a fila de músicas com links do YouTube ou links diretos de áudio (.mp3). O som vem do rádio: fica mais baixo quando a câmera se afasta. Em links .mp3 ele também ganha timbre de rádio, lado (esquerda/direita) e eco do salão; no YouTube o navegador só permite mudar o volume. Na rede, a fila é da sala: qualquer jogador adiciona, muda a ordem, toca, pausa e ajusta o volume. Em **⚙ Ajustes** há um volume do rádio só para o seu computador. Precisa de internet. Spotify não é aceito.
 
 ## Jogar em rede (Radmin VPN)
 

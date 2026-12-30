@@ -59,7 +59,7 @@ export function control(r, msg, now) {
       return true;
     }
     case 'ended': // vários jogadores avisam; só o primeiro avança
-      if (msg.id !== r.current) return false;
+      if (msg.id !== r.current || !r.playing) return false; // pausado continua pausado
       if (r.queue[cur + 1]) play(r.queue[cur + 1]); else { r.current = null; stop(); } // a próxima adicionada já toca
       return true;
     case 'volume':

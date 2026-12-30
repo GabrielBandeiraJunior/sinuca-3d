@@ -6,7 +6,7 @@ import { initSound, play, rolling } from './sound.js';
 import { prefs } from './settings.js';
 import { newState, place, beginShot, endShot, cloneState, minElevation } from './shared/game.js';
 import { radio } from './bar.js';
-import { openRadio } from './radio-ui.js';
+import { openRadio, closeRadio } from './radio-ui.js';
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 2000, MAX_POWER = 6;
@@ -272,7 +272,7 @@ function overRadio(e) {
   return ray.intersectObject(radio, true).length > 0;
 }
 canvas.onpointerup = e => {
-  if (drag?.button === 2 && drag.moved < 6 && overRadio(e)) openRadio();
+  if (drag?.button === 2 && drag.moved < 6 && overRadio(e)) openRadio(e.clientX, e.clientY);
   if (drag?.button === 0 && canAct()) {
     if (pull > 0.03) shoot(0.15 + Math.pow(pull, 1.5) * (MAX_POWER - 0.15));
     else if (drag.moved < 6 && state.inHand) {
@@ -292,6 +292,7 @@ addEventListener('wheel', e => {
   else freeDist = Math.max(0.35, Math.min(3.8, freeDist * k));
 });
 addEventListener('keydown', e => {
+  if (e.key === 'Escape' && closeRadio()) return;
   if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
   const k = e.key.toLowerCase();
   keys.add(k);
