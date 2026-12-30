@@ -1,4 +1,4 @@
-// Sons das pessoas (passos, bebida, cigarro), gerados na hora
+// Sons das pessoas (passos, bebida, cigarro): gravações em sounds/people; sem elas, sons gerados na hora
 import { camera } from './scene.js';
 import { volume } from './sound.js';
 
@@ -10,6 +10,7 @@ function ready() {
     noise.getChannelData(0).forEach((_, i, d) => { d[i] = Math.random() * 2 - 1; });
     addEventListener('pointerdown', () => ctx.resume());
     addEventListener('keydown', () => ctx.resume());
+    load();
   }
   return ctx.state === 'running';
 }
@@ -61,6 +62,50 @@ const sounds = {
   exhale(out) { burst(out, { length: 1.2, level: 0.2, from: 1300, to: 400, attack: 0.15 }); },
 };
 
+// ---------- gravações ----------
+const takes = {};
+// separa os trechos com som (cada passo, cada gole) de uma gravação comprida
+function slices(buffer, gap, longest) {
+  const data = buffer.getChannelData(0), win = Math.round(buffer.sampleRate * 0.01), level = [];
+  for (let i = 0; i + win <= data.length; i += win) {
+    let peak = 0;
+    for (let k = i; k < i + win; k++) peak = Math.max(peak, Math.abs(data[k]));
+    level.push(peak);
+  }
+  const loud = Math.max(...level), found = [];
+  for (let i = 0; i < level.length; i++) {
+    if (level[i] < loud * 0.18) continue;
+    let end = i, quiet = 0;
+    while (end < level.length && quiet < gap * 100 && end - i < longest * 100) quiet = level[end++] < loud * 0.08 ? quiet + 1 : 0;
+    found.push({ buffer, at: Math.max(0, i - 1) / 100, length: (end - i + 1) / 100, gain: 0.8 / loud });
+    i = end;
+  }
+  return found;
+}
+function load() {
+  const get = (file, name, gap, longest) => fetch(`sounds/people/${file}.mp3`).then(r => r.arrayBuffer())
+    .then(data => ctx.decodeAudioData(data)).then(buffer => { takes[name] = slices(buffer, gap, longest); }).catch(() => {});
+  get('steps', 'step', 0.08, 0.4);
+  get('drink', 'gulp', 0.1, 0.7);
+  get('clink', 'clink', 0.4, 1.2);
+  get('lighter', 'lighter', 1, 2);
+  get('smoke', 'exhale', 1, 2.5);
+}
+function playTake(out, name, level) {
+  const list = takes[name];
+  if (!list?.length) return false;
+  const take = list[Math.floor(Math.random() * list.length)], source = ctx.createBufferSource(), gain = ctx.createGain();
+  source.buffer = take.buffer; source.playbackRate.value = vary(1) * 0.3 + 0.7; // nunca soa exatamente igual
+  const end = ctx.currentTime + take.length / source.playbackRate.value;
+  gain.gain.setValueAtTime(take.gain * level, ctx.currentTime);
+  gain.gain.setValueAtTime(take.gain * level, Math.max(ctx.currentTime, end - 0.05));
+  gain.gain.linearRampToValueAtTime(0, end);
+  source.connect(gain).connect(out);
+  source.start(0, take.at, take.length);
+  return true;
+}
+const LEVEL = { step: 0.45, gulp: 0.9, clink: 0.5, lighter: 0.6, exhale: 0.7 };
+
 // toca no lugar da pessoa: mais longe, mais baixo
 export function foley(name, x, y, z) {
   if (!ready()) return;
@@ -68,5 +113,5 @@ export function foley(name, x, y, z) {
   const out = ctx.createGain();
   out.gain.value = volume.master * (volume.people ?? 1) * Math.min(1, 1.6 / (0.6 + distance));
   out.connect(ctx.destination);
-  sounds[name](out);
+  if (!(name in LEVEL && playTake(out, name, LEVEL[name]))) sounds[name](out);
 }
