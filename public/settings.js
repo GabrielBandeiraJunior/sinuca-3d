@@ -18,7 +18,9 @@ for (const [label, obj, key, min = 0, max = 1.5] of sliders) {
 }
 // versão no menu; avisa quando há uma mais nova publicada
 const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
-fetch('/version').then(r => r.json()).then(({ version, latest }) => {
+new EventSource('/alive'); // enquanto a página está aberta, o servidor fica no ar
+fetch('/version').then(r => r.json()).then(({ version, latest, friend }) => {
+  if (friend) document.getElementById('friend').textContent = `Seu amigo entra por: ${friend}`;
   const update = latest && newer(latest, version);
   document.getElementById('version').textContent = update ? `Versão ${version}. Há uma nova: ${latest}` : `Versão ${version}`;
   document.getElementById('update').className = update ? 'new' : '';

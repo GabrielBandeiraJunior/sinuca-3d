@@ -13,6 +13,15 @@ import { newState, place, playShot, cloneState, validShot } from './public/share
 const isExe = sea.isSea();
 const root = isExe ? null : path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = Number(process.env.PORT) || 3000;
+const hidden = isExe || process.argv.includes('--hidden'); // sem janela: encerra junto com o jogo
+const autoOpen = (hidden || process.argv.includes('--open')) && !process.env.SINUCA_NO_OPEN;
+const isLocal = req => /^(::1|(::ffff:)?127\.)/.test(req.socket.remoteAddress);
+const radminIp = () => Object.values(networkInterfaces()).flat().find(i => i.family === 'IPv4' && i.address.startsWith('26.'))?.address;
+
+// cada página aberta neste PC mantém uma conexão; sem nenhuma por um tempo, o servidor fecha
+let viewers = 0, idle;
+const quitAfter = ms => { if (hidden) idle = setTimeout(() => process.exit(0), ms); };
+quitAfter(3 * 60000);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.wav': 'audio/wav' };
 
 // no .exe os arquivos do jogo vão embutidos; fora dele, vêm da pasta public
@@ -30,8 +39,15 @@ const latestRelease = () => latest ??= fetch('https://api.github.com/repos/Gabri
 
 const server = http.createServer(async (req, res) => {
   const url = req.url.split('?')[0];
+  if (url === '/alive') {
+    if (!isLocal(req)) return res.writeHead(204).end();
+    viewers++; clearTimeout(idle);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' }).write(':\n\n');
+    return res.on('close', () => { if (--viewers === 0) quitAfter(30000); });
+  }
   if (url === '/version') {
-    const body = JSON.stringify({ version: pkg.version, latest: await latestRelease() });
+    const ip = isLocal(req) && radminIp();
+    const body = JSON.stringify({ version: pkg.version, latest: await latestRelease(), friend: ip ? `http://${ip}:${PORT}` : null });
     return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(body);
   }
   const name = url === '/' ? 'index.html' : url.slice(1);
@@ -112,8 +128,10 @@ setInterval(() => wss.clients.forEach(ws => {
   ws.isAlive = false; ws.ping();
 }), 5000).unref();
 
-const open = () => exec(`start "" http://localhost:${PORT}`);
+const open = () => exec(`start "" http://localhost:${PORT}`, { windowsHide: true });
 server.on('error', e => {
+  // já está aberto: só mostra o jogo
+  if (hidden && e.code === 'EADDRINUSE') { if (autoOpen) open(); return setTimeout(() => process.exit(0), 1000); }
   console.log(e.code === 'EADDRINUSE' ? `A porta ${PORT} já está em uso. A sinuca já deve estar aberta.` : e.message);
   setTimeout(() => process.exit(1), 8000);
 });
@@ -127,5 +145,5 @@ server.listen(PORT, '0.0.0.0', () => {
   if (radmin.length) console.log(`  Amigo (Radmin):  http://${radmin[0].ip}:${PORT}`);
   else console.log('  Radmin VPN não detectado. Abra o Radmin e reinicie. Outros IPs: ' + ips.map(i => `${i.ip} (${i.name})`).join(', '));
   console.log('\nDeixe esta janela aberta enquanto jogam.\n');
-  if (isExe || process.argv.includes('--open')) open();
+  if (autoOpen) open();
 });

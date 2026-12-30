@@ -6,7 +6,7 @@ Jogo de sinuca (bola 8) em 3D, no navegador, com física própria, bot e partida
 
 Requisito: [Node.js](https://nodejs.org) 18 ou mais novo, só no PC de quem hospeda.
 
-**Windows:** dê dois cliques em `Iniciar Sinuca.bat`. Ele instala a dependência na primeira vez, inicia o servidor e abre o navegador.
+**Windows:** dê dois cliques no `Sinuca.exe` ou em `Iniciar Sinuca.bat`. O servidor abre sem janela, o navegador abre o jogo, e o endereço para o amigo aparece no menu. Cerca de 30 segundos depois de você fechar a página, o servidor encerra sozinho.
 
 **Manual:**
 

@@ -21,4 +21,8 @@ const exe = 'dist/Sinuca.exe';
 copyFileSync(process.execPath, exe);
 const { readFileSync } = await import('node:fs');
 await inject(exe, 'NODE_SEA_BLOB', readFileSync('dist/sinuca.blob'), { sentinelFuse: 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2' });
+// marca o .exe como programa de janela (subsistema 2), para o Windows não abrir o console
+const bin = readFileSync(exe);
+bin.writeUInt16LE(2, bin.readUInt32LE(0x3c) + 24 + 68);
+writeFileSync(exe, bin);
 console.log(`Pronto: ${exe} (${(statSync(exe).size / 1e6).toFixed(0)} MB)`);
