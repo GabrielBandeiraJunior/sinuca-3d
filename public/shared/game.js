@@ -51,6 +51,31 @@ export function aimedBall(state, angle) {
   return best;
 }
 
+// Menor inclinação (graus) em que o taco não atravessa bolas nem tabelas
+export function minElevation(balls, angle, side = 0, top = 0) {
+  const c = balls[0], ca = Math.cos(angle), sa = Math.sin(angle), HL = TABLE.L / 2, HW = TABLE.W / 2;
+  const s0 = R + 0.006, s1 = s0 + 1.75;
+  const radius = s => 0.0062 + 0.0083 * Math.min(1, s / 1.45);
+  for (let deg = 0; deg < 75; deg++) {
+    const p = deg * Math.PI / 180, cp = Math.cos(p), sp = Math.sin(p);
+    const d = [ca * cp, -sp, sa * cp];
+    const o = [c.x - sa * side * R + ca * sp * top * R, c.y + cp * top * R, c.z + ca * side * R + sa * sp * top * R];
+    const hitsBall = balls.some(b => {
+      if (!b.in || b.n === 0) return false;
+      const s = Math.max(s0, Math.min(s1, -((b.x - o[0]) * d[0] + (b.y - o[1]) * d[1] + (b.z - o[2]) * d[2])));
+      return Math.hypot(o[0] - d[0] * s - b.x, o[1] - d[1] * s - b.y, o[2] - d[2] * s - b.z) < R + radius(s);
+    });
+    if (hitsBall) continue;
+    let hitsRail = false;
+    for (let s = s0; s < s1 && !hitsRail; s += 0.005) {
+      const out = Math.max(Math.abs(o[0] - d[0] * s) - HL, Math.abs(o[2] - d[2] * s) - HW);
+      if (out > 0) hitsRail = o[1] - d[1] * s - radius(s) < 0.036 + 0.007 * Math.min(1, out / 0.055);
+    }
+    if (!hitsRail) return deg;
+  }
+  return 75;
+}
+
 // Prepara a tacada: aplica o golpe e devolve o "registro" preenchido durante a simulação
 export function beginShot(state, shot) {
   const aim = aimedBall(state, shot.angle);
@@ -66,7 +91,8 @@ export function beginShot(state, shot) {
     if (type === 'pocket') rec.pocketed.push(a.n);
     if (type === 'off') rec.off.push(a.n);
   };
-  strike(state.balls[0], shot);
+  const forced = minElevation(state.balls, shot.angle, shot.side, shot.top) - 6;
+  strike(state.balls[0], { ...shot, elev: Math.max(shot.elev, forced) });
   return rec;
 }
 

@@ -62,7 +62,9 @@ const dark = mat(0x050505, 0.9);
 mesh(new THREE.BoxGeometry(TABLE.L + 0.14, 0.03, TABLE.W + 0.14), clothMat, 0, -0.015, 0);
 for (const p of POCKETS) {
   mesh(new THREE.CircleGeometry(p.r * 0.92, 32).rotateX(-Math.PI / 2), dark, p.x, 0.0006, p.z);
-  mesh(new THREE.TorusGeometry(p.r * 0.96, 0.008, 10, 32).rotateX(Math.PI / 2), mat(0x1a1a1a, 0.4), p.x, 0.038, p.z, true);
+  // aro só do lado de fora, para não invadir o caminho das bolas
+  const out = Math.atan2(Math.sign(p.z), Math.sign(p.x));
+  mesh(new THREE.TorusGeometry(p.r * 0.96, 0.008, 10, 32, Math.PI).rotateZ(out - Math.PI / 2).rotateX(Math.PI / 2), mat(0x1a1a1a, 0.4), p.x, 0.04, p.z, true);
 }
 mesh(new THREE.PlaneGeometry(0.004, TABLE.W).rotateX(-Math.PI / 2), mat(0xbfd8cc, 0.9, { transparent: true, opacity: 0.5 }), -TABLE.L / 4, 0.0004, 0);
 
@@ -101,7 +103,7 @@ for (const s of [-1, 1]) {
 }
 mesh(new THREE.BoxGeometry(2 * ox - 0.02, 0.14, 2 * oz - 0.02), mat(0x3a1d0e, 0.5), 0, -0.1, 0, true);
 mesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), mat(0x1b1410, 0.9), 0, -0.8, 0);
-mesh(new THREE.BoxGeometry(1.7, 0.06, 0.34), mat(0x14281d, 0.6, { emissive: 0x050805 }), 0, 1.62, 0);
+export const lamp = mesh(new THREE.BoxGeometry(1.7, 0.06, 0.34), mat(0x14281d, 0.6, { emissive: 0x050805 }), 0, 1.62, 0);
 
 // bolas
 const COLORS = ['#f6f1e4', '#f2b807', '#1456c4', '#d62828', '#5a2a8c', '#f26a1b', '#117a3d', '#7a1420', '#111111'];

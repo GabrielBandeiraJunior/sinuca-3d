@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { R, TABLE, makeBall, strike, step, isMoving } from './public/shared/physics.js';
-import { newState, playShot, endShot, groupOf } from './public/shared/game.js';
+import { newState, playShot, endShot, groupOf, minElevation } from './public/shared/game.js';
 
 let failed = 0;
 const test = (name, fn) => { try { fn(); console.log('ok   ', name); } catch (e) { failed++; console.log('FALHA', name, '-', e.message); } };
@@ -59,6 +59,13 @@ test('tacadas aleatórias terminam sempre', () => {
     assert.ok(time < 29, 'não parou');
     if (s.winner !== null) s = newState();
   }
+});
+
+test('taco sobe quando há bola ou tabela atrás', () => {
+  const c = makeBall(0, 0, 0);
+  assert.ok(minElevation([c], 0) <= 6, 'mesa livre');
+  assert.ok(minElevation([c, makeBall(3, -0.12, 0)], 0) > 8, 'bola atrás');
+  assert.ok(minElevation([makeBall(0, -TABLE.L / 2 + R, 0)], 0) > 12, 'colada na tabela');
 });
 
 // regras

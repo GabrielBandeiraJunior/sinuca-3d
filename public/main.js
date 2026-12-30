@@ -1,8 +1,8 @@
 // Controles, câmera, sons e os três modos de jogo
 import * as THREE from 'three';
-import { renderer, scene, camera, cueStick, setCue, syncBalls } from './scene.js';
+import { renderer, scene, camera, cueStick, setCue, syncBalls, lamp } from './scene.js';
 import { R, step, isMoving } from './shared/physics.js';
-import { newState, place, beginShot, endShot, cloneState } from './shared/game.js';
+import { newState, place, beginShot, endShot, cloneState, minElevation } from './shared/game.js';
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 2000, MAX_POWER = 6;
@@ -211,11 +211,15 @@ function frame(now) {
   }
 
   const cue = state.balls[0];
+  // o taco sobe sozinho para não atravessar bolas e tabelas
+  const clear = (a, e, s = 0, t = 0) => mode && !anim && cue.in ? Math.max(e, minElevation(state.balls, a, s, t)) : e;
+  const shownElev = clear(yaw, elev, side, top);
+  $('elevTxt').textContent = Math.round(shownElev) + '°' + (shownElev > elev + 6 ? ' (taco apoiado por cima)' : '');
   cueStick.visible = !!mode && !anim && state.winner === null && cue.in;
   if (cueStick.visible) {
-    if (botAim) setCue(cue, yaw, botAim.elev, 0, botAim.top, Math.max(0, Math.sin(botAim.t * 3)) * 0.12);
-    else if (!myTurn() && remoteAim) setCue(cue, remoteAim.angle, remoteAim.elev, 0, 0, remoteAim.pull * 0.3);
-    else setCue(cue, yaw, elev, side, top, pull * 0.3);
+    if (botAim) setCue(cue, yaw, clear(yaw, botAim.elev, 0, botAim.top), 0, botAim.top, Math.max(0, Math.sin(botAim.t * 3)) * 0.12);
+    else if (!myTurn() && remoteAim) setCue(cue, remoteAim.angle, clear(remoteAim.angle, remoteAim.elev), 0, 0, remoteAim.pull * 0.3);
+    else setCue(cue, yaw, shownElev, side, top, pull * 0.3);
   }
   if (mode === 'lan' && canAct() && now - sent > 100) { sent = now; ws.send(JSON.stringify({ type: 'aim', angle: yaw, pull, elev })); }
 
@@ -230,6 +234,7 @@ function frame(now) {
   const k = drag && drag.button !== 0 ? 1 : 1 - Math.exp(-dt * 6);
   camera.position.lerp(eye, k); look.lerp(target, k); camera.lookAt(look);
   $('fill').style.height = pull * 100 + '%';
+  lamp.visible = camera.position.y < 1.4; // some quando a câmera passa da altura dela; as luzes continuam
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
