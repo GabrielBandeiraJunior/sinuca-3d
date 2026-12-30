@@ -20,7 +20,7 @@ test('massé: taco inclinado com efeito curva a branca', () => {
   strike(b[0], shot({ side: 0.4, elev: 45, power: 1.5 }));
   let maxZ = 0, x0; run(b, ([c]) => { maxZ = Math.max(maxZ, Math.abs(c.z)); }, 1.2);
   const dir = Math.atan2(b[0].vz, b[0].vx);
-  assert.ok(Math.abs(dir + 0.4 * 0.035) > 0.08, `direção ${dir}`);
+  assert.ok(Math.abs(dir + 0.4 * 0.08) > 0.08, `direção ${dir}`);
 });
 test('salto: branca passa por cima de outra bola', () => {
   const b = [makeBall(0, -0.5, 0), makeBall(1, -0.3, 0)];
@@ -66,6 +66,12 @@ test('taco sobe quando há bola ou tabela atrás', () => {
   assert.ok(minElevation([c], 0) <= 6, 'mesa livre');
   assert.ok(minElevation([c, makeBall(3, -0.12, 0)], 0) > 8, 'bola atrás');
   assert.ok(minElevation([makeBall(0, -TABLE.L / 2 + R, 0)], 0) > 12, 'colada na tabela');
+});
+
+test('efeito lateral abre pelo menos 18 graus na tabela', () => {
+  const b = [makeBall(0, 0.5, 0.2)]; strike(b[0], shot({ side: 0.45 })); let ang;
+  for (let i = 0; i < 6000 && ang === undefined; i++) step(b, 0.0005, t => { if (t === 'cushion') ang = Math.atan2(b[0].vz, -b[0].vx) * 180 / Math.PI; });
+  assert.ok(ang > 18 && ang < 35, `ângulo ${ang}`);
 });
 
 // regras

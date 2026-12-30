@@ -3,7 +3,7 @@ export const R = 0.028575;
 export const TABLE = { L: 2.24, W: 1.12 };
 const HL = TABLE.L / 2, HW = TABLE.W / 2, G = 9.81, M = 0.17, M_CUE = 0.54;
 const I = 0.4 * M * R * R;
-const MU_SLIDE = 0.2, MU_ROLL = 0.012, MU_SPIN = 0.044;
+const MU_SLIDE = 0.2, MU_ROLL = 0.012, MU_SPIN = 0.012;
 const E_BALL = 0.95, E_CUSHION = 0.82, MU_CUSHION = 0.2, E_SLATE = 0.5;
 export const NOSE = 1.27 * R; // altura do bico da tabela
 
@@ -101,8 +101,13 @@ function cushion(b, s, onHit) {
   const u = Math.hypot(cx, cy, cz);
   let jx = jn * nx, jy = jn * ny, jz = jn * nz;
   if (u > 1e-9) {
-    const jt = Math.min(MU_CUSHION * jn, (2 / 7) * M * u);
-    const tx = -jt * cx / u, ty = -jt * cy / u, tz = -jt * cz / u;
+    // o atrito age primeiro ao longo da tabela (efeito lateral); o que sobra, na outra direção
+    const hl = Math.hypot(nx, nz) || 1, hx = -nz / hl, hz = nx / hl;
+    const along = cx * hx + cz * hz, max = MU_CUSHION * jn;
+    const ja = -Math.sign(along) * Math.min(max, (2 / 7) * M * Math.abs(along));
+    const ox = cx - along * hx, oz = cz - along * hz, other = Math.hypot(ox, cy, oz);
+    const jo = other > 1e-9 ? Math.min(max - Math.abs(ja), (2 / 7) * M * other) / other : 0;
+    const tx = ja * hx - jo * ox, ty = -jo * cy, tz = ja * hz - jo * oz;
     jx += tx; jy += ty; jz += tz;
     b.wx += (ry * tz - rz * ty) / I; b.wy += (rz * tx - rx * tz) / I; b.wz += (rx * ty - ry * tx) / I;
   }
@@ -174,7 +179,7 @@ export function strike(cue, { angle, power, side = 0, top = 0, elev = 0 }) {
   const miscue = off > 0.52;
   if (miscue) { power *= 0.3; side *= 0.3; top *= 0.3; }
   const phi = elev * Math.PI / 180;
-  const a = angle - side * 0.035; // desvio da branca ao bater de lado ("squirt")
+  const a = angle - side * 0.08; // desvio da branca ao bater de lado ("squirt")
   const dx = Math.cos(a), dz = Math.sin(a);
   const c = [dx * Math.cos(phi), -Math.sin(phi), dz * Math.cos(phi)];
   const s = [-dz, 0, dx];

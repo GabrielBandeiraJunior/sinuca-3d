@@ -210,11 +210,11 @@ function shoot(power) {
 
 // ---------- controles ----------
 const dot = $('dot'), ballEl = $('ball');
-function moveDot() { dot.style.left = 50 + side * 90 + '%'; dot.style.top = 50 - top * 90 + '%'; }
+function moveDot(s = side, t = top) { dot.style.left = 50 + s * 75 + '%'; dot.style.top = 50 - t * 75 + '%'; }
 function pickSpin(e) {
   const r = ballEl.getBoundingClientRect();
-  let x = (e.clientX - r.left) / r.width - 0.5, y = 0.5 - (e.clientY - r.top) / r.height;
-  const k = Math.min(1, 0.5 / (Math.hypot(x, y) || 1));
+  let x = ((e.clientX - r.left) / r.width - 0.5) / 0.75, y = (0.5 - (e.clientY - r.top) / r.height) / 0.75;
+  const k = Math.min(1, 0.6 / (Math.hypot(x, y) || 1)); // além de 0,52 (anel vermelho) o taco espirra
   side = x * k; top = y * k; moveDot();
 }
 ballEl.onpointerdown = e => { ballEl.setPointerCapture(e.pointerId); pickSpin(e); };
@@ -331,7 +331,7 @@ function frame(now) {
       // mostra o taco e o ponto de contato que o adversário escolheu
       const r = remoteAim;
       setCue(cue, r.angle, clear(r.angle, r.elev, r.side, r.top), r.side, r.top, r.pull * 0.3);
-      dot.style.left = 50 + r.side * 90 + '%'; dot.style.top = 50 - r.top * 90 + '%';
+      moveDot(r.side, r.top);
     }
     else setCue(cue, yaw, shownElev, side, top, pull * 0.3);
   }
