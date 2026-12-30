@@ -42,7 +42,7 @@ Os dois primeiros que conectam jogam. Os demais assistem. O servidor valida a ve
 | Ponto da tacada (efeito) | Clicar na bola no canto inferior esquerdo |
 | Inclinar o taco (salto, massé) | `W` / `S` ou o controle deslizante |
 | Zoom | Roda do mouse |
-| Vista de cima | `V` |
+| Vista de cima (só para olhar: não mostra o taco nem permite mirar) | `V` |
 | Cancelar tacada / abrir menu | `Esc` |
 | Posicionar a branca (bola na mão) | Clicar na mesa, atrás da linha |
 

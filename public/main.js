@@ -8,7 +8,7 @@ const $ = id => document.getElementById(id);
 const DT = 1 / 2000, MAX_POWER = 6;
 let mode = null, level = 'medio', state = newState(), anim = null, ws = null, seat = 0, players = [true, true];
 let bot = null, botAim = null;
-let yaw = 0, pitch = 0.3, dist = 0.9, topView = false;
+let yaw = 0, pitch = 0.3, dist = 0.9, topView = false, snap = false;
 let side = 0, top = 0, elev = 0, pull = 0, drag = null, remoteAim = null;
 const keys = new Set();
 
@@ -150,8 +150,11 @@ canvas.onpointermove = e => {
   if (!drag) return;
   drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
   if (drag.button === 0) {
-    if (canAct()) pull = Math.max(0, Math.min(1, (e.clientY - drag.y) / 260));
-  } else {
+    if (canAct()) {
+      pull = Math.max(0, Math.min(1, (e.clientY - drag.y) / 260));
+      if (pull > 0.02 && topView) { topView = false; snap = true; }
+    }
+  } else if (!(topView && canAct())) {
     yaw += e.movementX * (e.shiftKey ? 0.0006 : 0.005);
     pitch = Math.max(0.07, Math.min(1.45, pitch + e.movementY * 0.004));
   }
@@ -187,8 +190,8 @@ let last = performance.now(), sent = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const fine = (keys.has('shift') ? 0.02 : 0.12) * dt;
-  if (keys.has('a') || keys.has('arrowleft')) yaw -= fine;
-  if (keys.has('d') || keys.has('arrowright')) yaw += fine;
+  if (!topView && (keys.has('a') || keys.has('arrowleft'))) yaw -= fine;
+  if (!topView && (keys.has('d') || keys.has('arrowright'))) yaw += fine;
   if (keys.has('w')) setElev(elev + 30 * dt);
   if (keys.has('s')) setElev(elev - 30 * dt);
 
@@ -215,7 +218,7 @@ function frame(now) {
   const clear = (a, e, s = 0, t = 0) => mode && !anim && cue.in ? Math.max(e, minElevation(state.balls, a, s, t)) : e;
   const shownElev = clear(yaw, elev, side, top);
   $('elevTxt').textContent = Math.round(shownElev) + '°' + (shownElev > elev + 6 ? ' (taco apoiado por cima)' : '');
-  cueStick.visible = !!mode && !anim && state.winner === null && cue.in;
+  cueStick.visible = !(topView && canAct()) && !!mode && !anim && state.winner === null && cue.in;
   if (cueStick.visible) {
     if (botAim) setCue(cue, yaw, clear(yaw, botAim.elev, 0, botAim.top), 0, botAim.top, Math.max(0, Math.sin(botAim.t * 3)) * 0.12);
     else if (!myTurn() && remoteAim) setCue(cue, remoteAim.angle, clear(remoteAim.angle, remoteAim.elev), 0, 0, remoteAim.pull * 0.3);
@@ -228,10 +231,11 @@ function frame(now) {
   else {
     const aiming = !anim && cue.in && (myTurn() || botAim);
     target.set(aiming ? cue.x + Math.cos(yaw) * 0.25 : 0, 0, aiming ? cue.z + Math.sin(yaw) * 0.25 : 0);
-    const d = aiming ? dist : Math.max(dist, 1.9), p = aiming ? pitch : Math.max(pitch, 0.6);
+    const d = aiming ? Math.min(dist, 1.3) : Math.max(dist, 1.9), p = aiming ? Math.min(pitch, 0.55) : Math.max(pitch, 0.6);
     eye.set(target.x - Math.cos(yaw) * Math.cos(p) * d, Math.sin(p) * d + 0.05, target.z - Math.sin(yaw) * Math.cos(p) * d);
   }
-  const k = drag && drag.button !== 0 ? 1 : 1 - Math.exp(-dt * 6);
+  const k = snap || (drag && drag.button !== 0) ? 1 : 1 - Math.exp(-dt * 6);
+  snap = false;
   camera.position.lerp(eye, k); look.lerp(target, k); camera.lookAt(look);
   $('fill').style.height = pull * 100 + '%';
   lamp.visible = camera.position.y < 1.4; // some quando a câmera passa da altura dela; as luzes continuam
