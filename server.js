@@ -2,7 +2,8 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
-import { exec } from 'node:child_process';
+import { exec, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as sea from 'node:sea';
@@ -128,7 +129,15 @@ setInterval(() => wss.clients.forEach(ws => {
   ws.isAlive = false; ws.ping();
 }), 5000).unref();
 
-const open = () => exec(`start "" http://localhost:${PORT}`, { windowsHide: true });
+// abre o jogo em janela própria (modo aplicativo do Edge ou do Chrome), sem abas nem barra de endereço
+function open() {
+  const url = `http://localhost:${PORT}`;
+  const browser = ['Microsoft/Edge/Application/msedge.exe', 'Google/Chrome/Application/chrome.exe']
+    .flatMap(app => ['ProgramFiles(x86)', 'ProgramFiles', 'LOCALAPPDATA'].map(v => process.env[v] && path.join(process.env[v], app)))
+    .find(file => file && existsSync(file));
+  if (browser) spawn(browser, [`--app=${url}`, '--start-maximized'], { detached: true, stdio: 'ignore' }).unref();
+  else exec(`start "" ${url}`, { windowsHide: true }); // sem Edge nem Chrome: navegador padrão
+}
 server.on('error', e => {
   // já está aberto: só mostra o jogo
   if (hidden && e.code === 'EADDRINUSE') { if (autoOpen) open(); return setTimeout(() => process.exit(0), 1000); }
