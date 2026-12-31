@@ -1,5 +1,6 @@
 // Novidades por versão (mais nova em cima). Acrescente a linha antes de lançar.
 export const CHANGES = [
+  ['1.16.1', ['Os botões do bar não aparecem mais no menu inicial']],
   ['1.16.0', ['Aviso com som quando chega a sua vez', 'Placar da noite na parede', 'Teto com luminárias', 'Gestos: aplaudir, apontar e zoar (teclas 5, 6 e 7)', 'Jogo de dardos na parede da esquerda', 'Roda de animações: segure G passeando pelo bar', 'Nome de mesa já vem sorteado no menu']],
   ['1.15.0', ['Sala só de torneio', 'Ficha na gaveta do balcão para abrir uma partida nova na mesma sala, inclusive dupla contra dupla']],
   ['1.14.0', ['Configurações em um painel central, com controles no estilo do jogo', 'Olhar livre quando recuado da mesa ou passando giz', 'Personagem se inclina com o taco na mão, e o taco não atravessa ninguém']],

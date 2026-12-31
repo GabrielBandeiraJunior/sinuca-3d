@@ -156,3 +156,7 @@ option:hover, option:checked { background: var(--strong); color: var(--on); }
 #wheelname { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 36%; text-align: center; font: 700 18px var(--head); color: #fff; pointer-events: none; }
 #walkbar #smokebtn, #walkbar [data-drink], #walkbar [data-gesture] { display: none !important; }
 #walkbar #wheelbtn { background: #ffd84a; color: #000; border-color: #ffd84a; font-weight: 700; }
+
+/* com o menu aberto, nada da barra do bar aparece; a roda é só para quem está passeando */
+body:has(#menu:not([style*="display: none"])) :is(#walkbar, #wheel, #lobby, #dartscore) { display: none !important; }
+body:not(.walking) #walkbar #wheelbtn { display: none; }
