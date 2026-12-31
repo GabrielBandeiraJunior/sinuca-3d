@@ -99,7 +99,7 @@ function create(p, look) {
 function plain(p) {
   if (p.plain) return p.plain;
   p.plain = [];
-  const held = new Set([p.cigarette, ...p.drinks.filter(Boolean)]);
+  const held = new Set([p.cigarette, p.coin, p.kit?.kit, ...p.drinks.filter(Boolean)]); // o taco do giz também não é "boneco antigo"
   const walk = o => { if (held.has(o) || o === p.skin?.model) return; if (o.isMesh) p.plain.push(o); o.children.forEach(walk); };
   walk(p.root);
   return p.plain;

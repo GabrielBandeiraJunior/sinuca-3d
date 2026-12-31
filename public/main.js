@@ -5,7 +5,8 @@ import { renderer, scene, camera, cueStick, setCue, syncBalls, lamp, updateFalls
 import { R, step, isMoving } from './shared/physics.js';
 import { initSound, play, rolling, setListener } from './sound.js';
 import { prefs } from './settings.js';
-import { newState, place, beginShot, endShot, cloneState, minElevation } from './shared/game.js';
+import { newState, place, beginShot, endShot, cloneState, minElevation, HEAD_X } from './shared/game.js';
+import * as inHandZone from './placing.js';
 import { radio } from './bar.js';
 import { openRadio, closeRadio, setRadioRoom, radioError, enterMatch, leaveMatch, show as showRadio } from './radio-ui.js';
 import * as people from './people.js';
@@ -41,12 +42,13 @@ function setView(first) {
   walk.first = first; snap = true;
   walkPitch = first ? 0.1 : 0.3;
 }
-// G: levanta, se afasta da mira e passa o giz; termina sozinho e volta para onde estava
-let chalking = false, backToTable = false;
+// G: levanta, se afasta da mira e passa o giz em primeira pessoa; termina sozinho e volta para onde estava
+let chalking = false, backToTable = false, backFirst = false;
 function useChalk() {
   if (!mode || !chalk.held || chalking || anim && !walk.on) return;
   backToTable = !walk.on;
   if (!walk.on) setWalk(true);
+  backFirst = walk.first; setView(true);
   if (people.me.sit >= 0) people.sit();
   const me = people.me;
   me.ry = Math.atan2(me.x, me.z); freeYaw = Math.atan2(me.z, me.x); // de costas para a mesa
@@ -116,7 +118,7 @@ function hud() {
   }
   if (mode === 'lan' && !spectator() && !players.every(Boolean)) msg = ws?.readyState === 1 ? 'Esperando o outro jogador entrar...' : 'Conexão perdida. Reconectando...';
   else if (spectator()) msg = `Sala ${room}: você está assistindo.`;
-  else if (state.inHand && canAct()) msg += ' (bola na mão: clique atrás da linha)';
+  else if (state.inHand && canAct()) msg += ' (bola na mão: arraste a branca atrás da linha; V muda a vista)';
   $('msg').textContent = msg;
   $('again').style.display = state.winner !== null && !spectator() ? 'inline-block' : 'none';
   $('tomenu').style.display = mode && state.winner !== null ? 'inline-block' : 'none';
@@ -221,6 +223,7 @@ function askBot() {
 }
 
 function start(m, lv) {
+  asked = false; topView = false;
   mode = m; level = lv || level;
   initSound();
   enterMatch();
@@ -449,18 +452,53 @@ function tablePoint(e) {
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
   return ray.ray.intersectPlane(ground, new THREE.Vector3());
 }
+// bola na mão: a vista abre por cima (atrás da branca quase não se vê onde clicar) e a área permitida fica marcada
+let asked = false;
+const placing = () => topView && state.inHand && canAct();
+function putCue(e) {
+  const p = tablePoint(e);
+  if (!p || !place(state, p.x, p.z)) return false;
+  syncBalls(state.balls);
+  return true;
+}
 canvas.oncontextmenu = e => e.preventDefault();
 canvas.onpointerdown = e => {
   if (throwingDarts()) { if (e.button === 0) throwDart(); return; }
   canvas.setPointerCapture(e.pointerId);
-  drag = { button: e.button, x: e.clientX, y: e.clientY, moved: 0 };
+  drag = { button: e.button, x: e.clientX, y: e.clientY, at: e.timeStamp, moved: 0 };
   if (e.button === 0 && mode && !anim && !chalk.held && overChalk(aimRay(e))) drag.button = -2; // arrastando o giz
+  if (e.button === 0 && drag.button === 0 && placing()) { drag.button = -3; drag.placed = putCue(e); }
   if (mode === 'treino' && e.ctrlKey && !anim) {
     const p = tablePoint(e);
     moving = p && state.balls.find(b => b.in && Math.hypot(b.x - p.x, b.z - p.z) < 2 * R);
     drag.button = -1;
   }
 };
+// puxa o taco para trás (mouse para baixo) e empurra (para cima): a tacada sai quando o taco chega na branca,
+// e a velocidade do empurrão é a força
+const STROKE = { depth: 200, min: 120, max: 2600 }; // px de recuo total; px/s da tacada mais fraca e da mais forte
+let shownPower = 0, shownUntil = 0;
+function stroke(e) {
+  const y = e.clientY, t = e.timeStamp;
+  drag.path ??= [[drag.y, drag.at]];
+  drag.path.push([y, t]);
+  while (drag.path.length > 2 && t - drag.path[1][1] > 90) drag.path.shift();
+  pull = Math.max(0, Math.min(1, (y - drag.y) / STROKE.depth));
+  drag.back = Math.max(drag.back ?? 0, pull);
+  if (drag.back < 0.1 || y > drag.y) return;
+  let dist = 0, time = 0;
+  for (let i = 1; i < drag.path.length; i++) {
+    dist += drag.path[i - 1][0] - drag.path[i][0];
+    time += Math.min(32, drag.path[i][1] - drag.path[i - 1][1]); // parado lá atrás não conta como lentidão
+  }
+  const speed = dist / Math.max(16, time) * 1000 * prefs.power; // nunca menos que um quadro
+  if (speed <= 0) return;
+  const force = Math.max(0, Math.min(1, (speed - STROKE.min) / (STROKE.max - STROKE.min)));
+  shownPower = force; shownUntil = performance.now() + 2500;
+  drag.button = -9; // já tacou: o resto do movimento não faz nada
+  pull = 0;
+  shoot(0.15 + Math.pow(force, 1.3) * (MAX_POWER - 0.15));
+}
 canvas.onpointermove = e => {
   if (!drag) return;
   if (drag.button === -2) return dragChalk(e);
@@ -469,6 +507,7 @@ canvas.onpointermove = e => {
     lookDown = Math.max(-1.5, Math.min(1.5, lookDown + e.movementY * 0.004 * prefs.aim));
     return;
   }
+  if (drag.button === -3) { if (putCue(e)) drag.placed = true; return; }
   if (drag.button === -1) { const p = moving && tablePoint(e); if (p) moveBall(moving, p); return; }
   drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
   if (walk.on) {
@@ -478,7 +517,7 @@ canvas.onpointermove = e => {
   }
   if (drag.button === 0 && aiming() && !standing()) {
     if (canAct()) {
-      pull = Math.max(0, Math.min(1, (e.clientY - drag.y) / 260 * prefs.power));
+      stroke(e);
       if (pull > 0.02 && topView) { topView = false; snap = true; }
     }
   } else if (!aiming()) { // fora da vez: gira à vontade
@@ -499,9 +538,18 @@ function overRadio(e) {
 canvas.onpointerup = e => {
   if (drag?.button === 2 && drag.moved < 6 && overRadio(e)) openRadio(e.clientX, e.clientY);
   else if (drag?.button === 2 && drag.moved < 6 && mode && !chalking && overChalk(ray)) hold(!chalk.held); // overRadio já mirou o raio
+  if (drag?.button === -3) {
+    if (drag.placed) { // posicionou: volta para trás da branca, mirando
+      if (mode === 'lan') tell({ type: 'place', x: state.balls[0].x, z: state.balls[0].z });
+      topView = false; faceCue();
+    } else {
+      const text = 'A branca fica atrás da linha, na área marcada, sem encostar em outra bola.';
+      $('toast').textContent = text; setTimeout(() => { if ($('toast').textContent === text) $('toast').textContent = ''; }, 3000);
+    }
+  }
   if (drag?.button === 0 && canAct() && !standing()) {
-    if (pull > 0.03) shoot(0.15 + Math.pow(pull, 1.5) * (MAX_POWER - 0.15));
-    else if (drag.moved < 6 && state.inHand) {
+    // soltar antes de chegar na bola só desiste da tacada
+    if (drag.moved < 6 && state.inHand) {
       const p = tablePoint(e);
       if (p && place(state, p.x, p.z)) {
         if (mode === 'lan') tell({ type: 'place', x: p.x, z: p.z });
@@ -656,6 +704,9 @@ function frame(now) {
   }
   if (mode === 'lan' && canAct() && now - sent > 100) { sent = now; ws.send(JSON.stringify({ type: 'aim', angle: yaw, pull, elev, side, top })); }
 
+  if (!mode || anim || state.winner !== null || !state.inHand || !myTurn()) asked = false;
+  else if (!asked && canAct()) { asked = true; topView = true; }
+  inHandZone.show(placing(), HEAD_X);
   // câmera atrás da branca enquanto mira; abre para mostrar a jogada
   const mine = aiming();
   if (walk.on && walk.first) { // pelos olhos do personagem
@@ -680,11 +731,13 @@ function frame(now) {
     const me = people.me;
     if (!me.chalkT || !walk.on) { // acabou (ou a pessoa voltou para a mesa antes)
       if (!me.chalkT) { chalked(); if (backToTable && !spectator()) setWalk(false); } else me.chalkT = 0;
+      setView(backFirst);
       chalking = false; snap = true;
     } else {
       const fx = Math.sin(me.ry), fz = Math.cos(me.ry), floor = me.root.position.y;
       target.set(me.x + fx * 0.34, floor + (walk.first ? 1.43 : 1.25), me.z + fz * 0.34); // olha para a ponta
-      if (!walk.first) eye.set(me.x + fx * 1.15 - fz * 0.75, floor + 1.6, me.z + fz * 1.15 + fx * 0.75); // de frente, meio de lado
+      if (walk.first) eye.set(me.x - fx * 0.06 + fz * 0.17, floor + 1.72, me.z - fz * 0.06 - fx * 0.17); // um pouco acima e ao lado, para a mão não tapar o giz
+      else eye.set(me.x + fx * 1.15 - fz * 0.75, floor + 1.6, me.z + fz * 1.15 + fx * 0.75); // de frente, meio de lado
     }
   }
   backOff(dt, now, cue);
@@ -702,8 +755,9 @@ function frame(now) {
   }
   const blur = tipsy > 0.05 ? `blur(${(tipsy * (0.8 + 0.8 * Math.abs(Math.sin(now * 0.0006)))).toFixed(1)}px)` : '';
   if (canvas.style.filter !== blur) canvas.style.filter = blur;
-  $('fill').style.height = pull * 100 + '%';
-  $('pct').textContent = Math.round(pull * 100) + '%';
+  const meter = now < shownUntil && !pull ? shownPower : pull; // depois da tacada mostra a força que saiu
+  $('fill').style.height = meter * 100 + '%';
+  $('pct').textContent = Math.round(meter * 100) + '%';
   // no modo contra o bot ele também aparece: joga inclinado na vez dele e espera encostado na sua
   if (mode === 'bot') {
     const turn = state.turn === 1 && !anim && state.winner === null;

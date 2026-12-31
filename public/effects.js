@@ -84,7 +84,7 @@ export function impact(type, speed, x, z) {
   else if (type === 'pocket') wave(x, z);
 }
 
-// ---------- luz e ar do bar: facho da luminária, poeira, mariposas e ventilador ----------
+// ---------- luz e ar do bar: facho da luminária, mariposas e ventilador ----------
 const extras = new THREE.Group(); scene.add(extras);
 const additive = (color, opacity, more) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, ...more });
 
@@ -96,11 +96,6 @@ const beamFade = canvasTexture(4, 128, g => {
 const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1, 1.5, 4, 1, true).rotateY(Math.PI / 4), additive(0xffdfa0, 0.05, { map: beamFade, side: THREE.DoubleSide }));
 beam.scale.set(1.35, 1, 0.55); beam.position.y = -0.8; lamp.add(beam); // presa à luminária: some junto com ela
 
-const motes = new THREE.BufferGeometry();
-const home = Array.from({ length: 160 }, () => [(Math.random() - 0.5) * 2.4, 0.15 + Math.random() * 1.35, (Math.random() - 0.5) * 1.4, Math.random() * 6.28]);
-motes.setAttribute('position', new THREE.BufferAttribute(new Float32Array(home.length * 3), 3));
-const dust = new THREE.Points(motes, new THREE.PointsMaterial({ map: soft, color: 0xffe9bd, size: 0.009, transparent: true, opacity: 0.5, depthWrite: false }));
-dust.frustumCulled = false; extras.add(dust);
 
 const moths = [0, 2.1, 4.2].map(phase => {
   const moth = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.016), new THREE.MeshBasicMaterial({ color: 0xd8c9a0, side: THREE.DoubleSide }));
@@ -149,8 +144,6 @@ function animateExtras(dt, now, winner) {
   const t = now / 1000;
   extras.visible = beam.visible = graphics.effects > 0;
   fan.rotation.y = t * 4.5;
-  home.forEach(([x, y, z, p], i) => motes.attributes.position.setXYZ(i, x + Math.sin(t * 0.25 + p) * 0.08, y + Math.sin(t * 0.4 + p * 2) * 0.05, z + Math.cos(t * 0.2 + p) * 0.08));
-  motes.attributes.position.needsUpdate = true;
   moths.forEach(({ moth, phase }) => {
     const a = t * 2.4 + phase;
     moth.position.set(Math.cos(a) * (0.5 + 0.3 * Math.sin(t + phase)), lamp.position.y - 0.12 + Math.sin(a * 2.7) * 0.05, Math.sin(a * 1.4) * 0.3);

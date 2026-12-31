@@ -8,7 +8,7 @@ import { skinSSS } from './skin.js';
 export const FX = [
   ['normal', 'Mapa de normais (ruído procedural)'], ['rough', 'Mapa de rugosidade'], ['ao', 'Oclusão ambiental'], ['shell', 'Pelos do feltro (shell)'],
   ['hdri', 'Reflexos do ambiente (HDRI do bar)'], ['soft', 'Sombras suaves'], ['mirror', 'Reflexo no piso'], ['sss', 'Luz por dentro da pele'],
-  ['dust', 'Partículas de pó'], ['volume', 'Luz volumétrica'], ['motion', 'Desfoque de movimento'], ['grade', 'Correção de cor'],
+  ['volume', 'Luz volumétrica'], ['motion', 'Desfoque de movimento'], ['grade', 'Correção de cor'],
 ];
 const heavy = ['ao', 'shell', 'mirror', 'motion'];
 export const fx = Object.fromEntries(FX.map(([k]) => [k, graphics.fx?.[k] ?? !(weakGpu && heavy.includes(k))]));
@@ -110,7 +110,7 @@ scene.add(shell);
 const studio = scene.environment;
 let captured = null;
 function capture() {
-  const hidden = [...ballMeshes, cueStick, lamp, shell, floorMirror, dust, cones].filter(o => o.visible);
+  const hidden = [...ballMeshes, cueStick, lamp, shell, floorMirror, cones].filter(o => o.visible);
   hidden.forEach(o => o.visible = false);
   scene.environment = studio;
   captured = new THREE.PMREMGenerator(renderer).fromScene(scene, 0, 0.05, 30, { position: new THREE.Vector3(0, 0.35, 0) }).texture;
@@ -154,17 +154,7 @@ function reflect() {
 }
 const cut = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -(FLOOR + 0.01))], none = [];
 
-// ---------- pó no ar e luz volumétrica sob a luminária ----------
-const COUNT = 1100, spots = Float32Array.from({ length: COUNT * 3 });
-for (let i = 0; i < COUNT; i++) {
-  const h = Math.random(), spread = 0.15 + h * 0.75, a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * spread;
-  spots.set([(Math.random() < 0.5 ? -0.5 : 0.5) + Math.cos(a) * r, 1.55 - h * 1.5, Math.sin(a) * r], i * 3);
-}
-const dustGeometry = new THREE.BufferGeometry();
-dustGeometry.setAttribute('position', new THREE.BufferAttribute(spots.slice(), 3));
-const dot = dataTexture(32, (x, y) => { const v = Math.max(0, 1 - Math.hypot(x - 15.5, y - 15.5) / 15.5) * 255; return [255, 240, 205, v]; });
-const dust = new THREE.Points(dustGeometry, new THREE.PointsMaterial({ map: dot, size: 0.008, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
-scene.add(dust);
+// ---------- luz volumétrica sob a luminária ----------
 const cones = new THREE.Group();
 for (const x of [-0.5, 0.5]) {
   const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.95, 1.6, 40, 1, true), new THREE.ShaderMaterial({
@@ -183,7 +173,6 @@ function apply() {
   materials();
   shell.visible = fx.shell;
   floorMirror.visible = fx.mirror;
-  dust.visible = fx.dust;
   if (fx.hdri && !captured) capture();
   scene.environment = fx.hdri ? captured : studio;
   scene.environmentIntensity = fx.hdri ? 0.8 : 0.7;
@@ -200,10 +189,5 @@ let frames = 0;
 export function updateFx(now) {
   if (dirty && ++frames > 90) { apply(); dirty = false; } // espera as texturas e os modelos carregarem
   cones.visible = fx.volume && lamp.visible;
-  if (dust.visible) {
-    const t = now / 1000, p = dustGeometry.attributes.position;
-    for (let i = 0; i < COUNT; i++) p.setXYZ(i, spots[i * 3] + Math.sin(t * 0.2 + i) * 0.05, spots[i * 3 + 1] + Math.sin(t * 0.31 + i * 1.7) * 0.04, spots[i * 3 + 2] + Math.cos(t * 0.17 + i * 2.3) * 0.05);
-    p.needsUpdate = true;
-  }
   if (fx.mirror && surfaces) reflect();
 }

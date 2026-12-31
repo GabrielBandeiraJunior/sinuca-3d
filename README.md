@@ -78,13 +78,13 @@ Os dois primeiros que conectam jogam. Os demais assistem. O servidor valida a ve
 |---|---|
 | Girar a mira e a câmera | Arrastar com o botão direito (`Shift` para ajuste fino) |
 | Mira milimétrica | `A` / `D` ou setas |
-| Tacada | Segurar o botão esquerdo, puxar o mouse para trás e soltar |
+| Tacada | Segurar o botão esquerdo, puxar o mouse para trás e empurrar para a frente; a velocidade do empurrão é a força |
 | Ponto da tacada (efeito) | Clicar na bola no canto inferior esquerdo. Fora do anel vermelho o taco espirra |
 | Inclinar o taco (salto, massé) | `W` / `S` ou o controle deslizante |
 | Zoom | Roda do mouse |
 | Vista de cima (só para olhar: não mostra o taco nem permite mirar) | `V` |
 | Cancelar tacada / abrir menu | `Esc` |
-| Posicionar a branca (bola na mão) | Clicar na mesa, atrás da linha |
+| Posicionar a branca (bola na mão) | Na vista de cima, clicar ou arrastar na área marcada atrás da linha |
 
 Não há linha guia.
 
