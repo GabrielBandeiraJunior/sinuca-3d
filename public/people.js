@@ -277,6 +277,44 @@ function gesturePose(p, dt) {
   }
 }
 
+// ---------- copo e cigarro vão até a boca de verdade: a mão é calculada a partir de onde a boca está ----------
+const RIM = [0, 0.18, 0.05, 0.08]; // altura da borda de cada bebida
+const CIG_REST = new THREE.Vector3(0.008, -0.04, 0.035);
+function mouthPose(p, lift, tip, toMouth) {
+  const cig = p.cigarette;
+  cig.position.copy(CIG_REST); cig.quaternion.identity();
+  if (!(lift > 0.01 || toMouth > 0.01)) return;
+  p.root.updateMatrixWorld(true);
+  const turn = p.root.getWorldQuaternion(new THREE.Quaternion()), ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(turn);
+  const mouth = p.face.hole.getWorldPosition(new THREE.Vector3()).addScaledVector(ahead, 0.012);
+  const local = v => p.root.worldToLocal(v.clone());
+  // põe o braço no lugar e vira a mão para a orientação pedida (no mundo)
+  const hold = (arm, side, at, facing, weight) => {
+    reach(p, arm, side, local(at), weight);
+    p.root.updateMatrixWorld(true);
+    arm.hand.quaternion.slerp(arm.elbow.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(facing), weight);
+  };
+  if (lift > 0.01 && p.drink) {
+    const lean = 0.15 + tip * 1.25; // a boca do copo vira em direção ao rosto
+    const facing = turn.clone()
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -lean))
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 2));
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(facing);
+    const glass = mouth.clone().addScaledVector(up, -RIM[p.drink]).addScaledVector(ahead, 0.012);
+    hold(p.arms[1], 1, glass.sub(new THREE.Vector3(0, -0.045, 0.035).applyQuaternion(facing)), facing, lift);
+  }
+  if (toMouth > 0.01) {
+    const facing = turn.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI - 0.5, 0.5, 0))); // dedos para cima
+    const side = new THREE.Vector3(-1, 0, 0).applyQuaternion(turn);
+    hold(p.arms[0], -1, mouth.clone().addScaledVector(ahead, 0.045).addScaledVector(side, 0.035).add(new THREE.Vector3(0, -0.06, 0)), facing, toMouth);
+    p.root.updateMatrixWorld(true);
+    // o filtro fica nos lábios e a brasa para fora
+    const hand = p.arms[0].hand, spot = hand.worldToLocal(mouth.clone().addScaledVector(ahead, 0.04));
+    const straight = hand.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turn);
+    cig.position.lerp(spot, toMouth); cig.quaternion.slerp(straight, toMouth);
+  }
+}
+
 function animate(p, dt, firstPerson = false) {
   const sound = name => foley(name, p.x, FLOOR + 1.2, p.z);
   p.clock += dt;
@@ -338,7 +376,8 @@ function animate(p, dt, firstPerson = false) {
     arm.shoulder.rotation.x = blend(shoulder, firstPerson ? -1.25 : -0.95, up);
     arm.elbow.rotation.x = blend(elbow, firstPerson ? -1.75 : -2.25, up);
     arm.shoulder.rotation.z = side * blend(firstPerson && holding ? -0.08 : 0.09, -0.34, up); // em 1ª pessoa a mão vem para a frente dos olhos
-    arm.hand.rotation.x = -(arm.shoulder.rotation.x + arm.elbow.rotation.x) * blend(1, 0.7, up) - (i ? tip * 1.25 : 0);
+    arm.hand.rotation.x = -(arm.shoulder.rotation.x + arm.elbow.rotation.x) * blend(1, 0.7, up) - (i && firstPerson ? tip * 1.25 : 0);
+    if (i && holding && !firstPerson) arm.hand.rotation.y = -Math.PI / 2; // palma abraçando o copo por fora
   });
 
   // rosto: pisca, abre a boca para beber, tragar e soltar a fumaça
@@ -354,6 +393,7 @@ function animate(p, dt, firstPerson = false) {
   p.drinks.forEach((prop, k) => { if (prop) prop.visible = p.drink === k; });
   p.root.position.set(p.x, FLOOR, p.z);
   p.root.rotation.y = p.ry;
+  mouthPose(p, firstPerson ? 0 : lift, tip, firstPerson ? 0 : toMouth);
   if (p.ficha && !p.coin) { // ficha na mão direita
     p.coin = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.007, 16), new THREE.MeshStandardMaterial({ color: 0xd8b23a, metalness: 0.7, roughness: 0.3 }));
     p.coin.position.set(0, -0.045, 0.035); p.coin.rotation.x = Math.PI / 2; p.arms[1].hand.add(p.coin);
