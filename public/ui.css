@@ -135,3 +135,11 @@ select::picker-icon { color: var(--primary); }
 ::picker(select) { background: var(--raise); border: 1px solid var(--line); border-radius: 10px; padding: 4px; box-shadow: 0 12px 30px #000a; }
 option { padding: 8px 12px; border-radius: 6px; color: var(--text); background: var(--raise); }
 option:hover, option:checked { background: var(--strong); color: var(--on); }
+
+/* ficha: botões sobre a mesa */
+#lobby { position: fixed; transform: translate(-50%, -50%); z-index: 5; display: flex; flex-direction: column; gap: 10px; min-width: 300px; padding: 16px; background: #181d19f2; border: 1px solid var(--primary); border-radius: 16px; text-align: center; box-shadow: 0 16px 40px #000a; }
+#lobby .team { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#lobby button:disabled { opacity: .5; cursor: default; }
+#walkbar #fichabtn { background: #a85057; color: #ffe8e8; }
+.cupcheck { flex-direction: row !important; align-items: center; gap: 8px !important; }
+#menu .cupcheck input { width: auto; accent-color: var(--strong); }

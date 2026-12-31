@@ -27,8 +27,9 @@ export function chatMessage(name, text) {
   $('toast').textContent = line.textContent; // aparece mesmo com a conversa fechada
   clearTimeout(timer); timer = setTimeout(() => { $('toast').textContent = ''; }, 4000);
 }
-export function tableInfo({ line = [], cup = '' }, seated) {
-  $('line').textContent = cup || (line.length ? `Próximos: ${line.join(', ')}` : 'Ninguém na fila');
-  $('linebtn').hidden = seated || !!cup;
-  $('cupbtn').hidden = !seated || !!cup;
+export function tableInfo({ line = [], cup = '', cupRoom = false }, seated) {
+  $('line').textContent = cup || (cupRoom ? 'Sala de torneio: quem está aqui compete' : line.length ? `Próximos: ${line.join(', ')}` : 'Ninguém na fila');
+  $('linebtn').hidden = seated || !!cup || cupRoom;
+  $('cupbtn').hidden = !cupRoom || !seated || (!!cup && !cup.startsWith('Campeão'));
+  if (cupRoom) $('chatbtn').textContent = 'Torneio e conversa (T)';
 }

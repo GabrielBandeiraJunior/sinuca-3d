@@ -168,7 +168,9 @@
   <div id="reactions"><button type="button">Boa!</button><button type="button">Que isso!</button><button type="button">Kkkkk</button><button type="button">Bora!</button></div>
   <form id="chatform"><input id="say" maxlength="120" placeholder="Escreva e dê Enter" autocomplete="off"></form>
 </div>
+<div id="lobby" hidden></div>
 <div id="walkbar">
+  <button id="fichabtn" type="button" hidden></button>
   <button id="walkbtn" hidden></button>
   <button id="sitbtn" class="act" hidden></button>
   <button id="viewbtn" class="act"></button>
@@ -208,6 +210,7 @@
         <form id="newroom">
           <label>Nome da mesa em rede<input id="roomname" placeholder="Nome da nova mesa" maxlength="16" autocomplete="off"></label>
           <label>Senha (opcional)<span class="field"><img class="ic" src="icons/lock.svg" alt=""><input id="roompass" type="password" placeholder="Vazio: mesa pública" maxlength="16" autocomplete="off"></span></label>
+          <label class="cupcheck"><input id="cuproom" type="checkbox">Sala de torneio (todos que entram competem)</label>
           <button type="submit" class="primary">Criar / entrar</button>
         </form>
         <div class="invite"><div><small>Seu amigo entra por:</small><span id="friend"></span></div><button id="copyurl" type="button" class="soft" title="Copiar endereço"><img class="ic solo" src="icons/copy.svg" alt=""></button></div>

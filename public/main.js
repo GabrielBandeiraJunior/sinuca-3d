@@ -9,6 +9,7 @@ import { newState, place, beginShot, endShot, cloneState, minElevation } from '.
 import { radio } from './bar.js';
 import { openRadio, closeRadio, setRadioRoom, radioError, enterMatch, leaveMatch, show as showRadio } from './radio-ui.js';
 import * as people from './people.js';
+import { initFicha, setFicha, setFichaId, useFicha, updateFicha } from './ficha.js';
 import { dropBall, clearBalls, updateFloorBalls } from './floorballs.js';
 import { chalk, hold, overChalk, chalked, usedTip, dragChalk, overCube } from './chalk.js';
 import { aimRay } from './frames.js';
@@ -235,6 +236,7 @@ function start(m, lv) {
 
 // sai da mesa de vez: deixa a sala, silencia o rádio e volta para a lista de mesas
 function toMenu() {
+  setFicha(null);
   mode = null; watching = 0;
   document.body.classList.remove('inmatch'); socialRoom(false);
   leaveMatch();
@@ -251,7 +253,7 @@ function connect() {
   players = [false, false];
   ws = new WebSocket(`ws://${location.host}`);
   ws.onopen = () => {
-    ws.send(JSON.stringify({ type: 'join', token, name: myName(), room, pass: secret, watch: watching, play: playing }));
+    ws.send(JSON.stringify({ type: 'join', token, name: myName(), room, pass: secret, cup: cupWanted, watch: watching, play: playing }));
     if (!watching) setRadioRoom(msg => ws.readyState === 1 && ws.send(JSON.stringify({ type: 'radio', msg })));
     posed = '';
   };
@@ -259,6 +261,8 @@ function connect() {
     const m = JSON.parse(data);
     if (m.names) { names = m.names; wins = m.wins; }
     if (m.line) tableInfo(m, seat >= 0);
+    if (m.type === 'welcome') setFichaId(m.id);
+    const table = 'lobby' in m ? m : null;
     if (m.type === 'denied') { toMenu(); return alert(m.text); }
     if (m.type === 'chat') return chatMessage(m.name, m.text);
     if (m.type === 'welcome') { seat = m.seat; setWalk(seat < 0 && !watching); }
@@ -274,6 +278,7 @@ function connect() {
       players = m.players; endReplay(); anim = null; state = m.state; syncBalls(state.balls);
       if (turnChanged) faceCue();
     } else if (m.type === 'shot') { if (anim) state = anim.after; anim = null; startShot(m.shot, m.before, m.after); }
+    if (table) setFicha({ lobby: table.lobby, can: !table.cupRoom && !table.lobby && ((table.after ?? table.state).winner !== null || !table.players.every(Boolean)) });
     hud();
   };
   ws.onclose = () => { // tenta voltar sozinho; o servidor guarda a partida
@@ -358,7 +363,7 @@ function drawRooms() {
   $('roomlist').replaceChildren(...list.map(r => {
     const card = el('article', '', 'table'), info = el('div', '', 'info'), title = el('div', '', 'title'), actions = el('div', '', 'actions');
     const full = r.kind === 'lan' && r.players.length >= 2;
-    const badge = r.locked ? 'Com senha' : r.kind === 'bot' ? 'Com bot' : r.kind === 'treino' ? 'Treino' : full ? 'Em jogo' : r.kind === 'local' ? 'Local' : 'Aberta';
+    const badge = r.cup ? 'Torneio' : r.locked ? 'Com senha' : r.kind === 'bot' ? 'Com bot' : r.kind === 'treino' ? 'Treino' : full ? 'Em jogo' : r.kind === 'local' ? 'Local' : 'Aberta';
     if (r.locked) title.append(Object.assign(el('img', '', 'ic'), { src: 'icons/lock.svg', alt: '' }));
     title.append(el('b', r.name), el('span', badge, r.locked ? 'badge hot' : 'badge'));
     info.append(title, el('span', [r.players.join(' x '), r.game, modeText(r), `${r.people} ${r.people === 1 ? 'pessoa' : 'pessoas'}`].filter(Boolean).join(' · '), 'dim'));
@@ -383,9 +388,11 @@ $('refreshrooms').onclick = () => { drawn = ''; listRooms(); };
 $('copyurl').onclick = () => navigator.clipboard?.writeText($('friend').textContent).then(() => { $('copyurl').title = 'Copiado'; });
 $('topviewbtn').onclick = () => { if (mode && !walk.on) topView = !topView; };
 $('helpbtn').onclick = () => { $('help').hidden = !$('help').hidden; };
+let cupWanted = false;
 function enter(name, play, pass = '') { room = name; playing = play; secret = pass; watching = 0; start('lan'); }
-$('newroom').onsubmit = e => { e.preventDefault(); enter($('roomname').value.trim() || 'Salão', true, $('roompass').value); };
+$('newroom').onsubmit = e => { e.preventDefault(); cupWanted = $('cuproom').checked; enter($('roomname').value.trim() || 'Salão', true, $('roompass').value); };
 initSocial(tell);
+initFicha(tell);
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 setInterval(listRooms, 2000); listRooms();
 
@@ -484,7 +491,7 @@ addEventListener('keydown', e => {
   if (e.repeat && 'fervz1234'.includes(k)) return;
   if (k === 'f' && mode && !spectator()) setWalk(!walk.on);
   if (walk.on) {
-    if (k === 'e') people.sit();
+    if (k === 'e' && !useFicha()) people.sit();
     if (k === '1') people.smoke();
     if (k >= '2' && k <= '4') people.drink(+k - 1);
   }
@@ -664,6 +671,7 @@ function frame(now) {
   } else people.removeOther('bot');
   people.setCueLine(cueStick.visible && stand < 0.01 ? { tip: cueStick.position.clone(), back: new THREE.Vector3(-1, 0, 0).applyQuaternion(cueStick.quaternion) } : null);
   people.updatePeople(dt);
+  updateFicha(dt, walk.on);
   people.clearCue();
   if (hidMe) people.me.root.visible = false;
   $('chalkbtn').hidden = !mode || !chalk.held || chalking;

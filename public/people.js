@@ -329,6 +329,11 @@ function animate(p, dt, firstPerson = false) {
   p.drinks.forEach((prop, k) => { if (prop) prop.visible = p.drink === k; });
   p.root.position.set(p.x, FLOOR, p.z);
   p.root.rotation.y = p.ry;
+  if (p.ficha && !p.coin) { // ficha na mão direita
+    p.coin = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.007, 16), new THREE.MeshStandardMaterial({ color: 0xd8b23a, metalness: 0.7, roughness: 0.3 }));
+    p.coin.position.set(0, -0.045, 0.035); p.coin.rotation.x = Math.PI / 2; p.arms[1].hand.add(p.coin);
+  }
+  if (p.coin) p.coin.visible = !!p.ficha;
   shootPose(p, dt);
   chalkPose(p, dt);
 }
@@ -348,7 +353,7 @@ export function addOther(pose) {
   }
   p.to = pose;
   paint(p, pose.look);
-  Object.assign(p, { shooting: pose.shooting, chalks: pose.chalks, moving: pose.moving, sit: pose.sit, smoking: pose.smoking, drink: pose.drink, sips: pose.sips, tipsy: pose.tipsy ?? 0 });
+  Object.assign(p, { ficha: pose.ficha, shooting: pose.shooting, chalks: pose.chalks, moving: pose.moving, sit: pose.sit, smoking: pose.smoking, drink: pose.drink, sips: pose.sips, tipsy: pose.tipsy ?? 0 });
 }
 export function removeOther(id) {
   const p = others.get(id);
@@ -417,7 +422,7 @@ export function atTable(cue, angle) {
   return { x: cue.x + dx * t, z: cue.z + dz * t, ry: Math.atan2(-dx, -dz), moving: false, sit: -1 };
 }
 
-export const pose = () => ({ chalks: me.chalks ?? 0, look: me.chosen, x: me.x, z: me.z, ry: me.ry, moving: me.moving, sit: me.sit, smoking: me.smoking, drink: me.drink, sips: me.sips, tipsy: Math.round(me.tipsy * 100) / 100 });
+export const pose = () => ({ chalks: me.chalks ?? 0, look: me.chosen, x: me.x, z: me.z, ry: me.ry, moving: me.moving, sit: me.sit, smoking: me.smoking, drink: me.drink, sips: me.sips, ficha: !!me.ficha, tipsy: Math.round(me.tipsy * 100) / 100 });
 
 export function updatePeople(dt) {
   // a tontura chega aos poucos e passa devagar (uns 4 minutos por rodada)

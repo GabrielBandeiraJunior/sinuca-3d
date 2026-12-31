@@ -170,7 +170,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (url === '/rooms') {
-    const list = [...rooms.values()].map(r => ({ name: r.name, kind: 'lan', game: GAME, created: r.created, locked: !!(r.pass && r.members.size), players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }))
+    const list = [...rooms.values()].map(r => ({ name: r.name, kind: 'lan', cup: r.kind === 'cup', game: GAME, created: r.created, locked: !!(r.pass && r.members.size), players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }))
       .concat([...solos.values()].map(({ watchers, last, names, ...s }) => ({ ...s, people: s.people + watchers.size })));
     return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(JSON.stringify(list));
   }
@@ -198,14 +198,35 @@ const solos = new Map(); // mesas sem rede (bot, treino, mesmo PC): só aparecem
 const GAME = 'Sinuca brasileira';
 let nextId = 1;
 const newRoom = name => ({
-  name, created: Date.now(), members: new Set(), pass: '', line: [], cup: null, radio: newRadio(), state: newState(), busyUntil: 0, starter: 0,
+  name, created: Date.now(), members: new Set(), pass: '', kind: 'lan', lobby: null, teams: null, at: [0, 0], line: [], cup: null, radio: newRadio(), state: newState(), busyUntil: 0, starter: 0,
   // o lugar continua guardado para quem caiu, até outra pessoa precisar dele
   seats: [0, 1].map(i => ({ ws: null, token: null, name: `Jogador ${i + 1}`, wins: 0 })),
 });
 
 const send = (ws, msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
 const all = (r, msg, except) => r.members.forEach(c => c !== except && send(c, msg));
-const info = r => ({ players: r.seats.map(s => !!s.ws), names: r.seats.map(s => s.name), wins: r.seats.map(s => s.wins), line: r.line.map(c => c.who), cup: cupText(r) });
+const info = r => ({
+  players: r.seats.map(s => !!s.ws), names: r.seats.map((s, i) => r.teams?.[i].map(c => c.who).join(' & ') || s.name), wins: r.seats.map(s => s.wins),
+  line: r.line.map(c => c.who), cup: cupText(r), cupRoom: r.kind === 'cup',
+  lobby: r.lobby && { teams: r.lobby.map(team => team.map(c => ({ id: c.id, name: c.who }))) },
+});
+const playing = r => r.state.winner === null && r.seats.every(s => s.ws);
+// duplas: o lugar passa para o parceiro, sem perder as vitórias do time
+function swap(r, i, ws) {
+  const { wins } = r.seats[i];
+  sit(r, i, ws);
+  r.seats[i].wins = wins;
+}
+function startTeams(r) {
+  const teams = r.lobby, before = r.seats.map((s, i) => r.teams?.[i] ?? (s.ws ? [s.ws] : []));
+  const same = teams.every((t, i) => t.length === before[i].length && t.every(c => before[i].includes(c)));
+  r.lobby = null; r.teams = null;
+  r.seats.forEach(s => { if (s.ws) { s.ws.seat = -1; send(s.ws, { type: 'welcome', seat: -1, id: s.ws.id }); } s.ws = null; s.token = null; if (!same) s.wins = 0; });
+  r.line = r.line.filter(c => !teams.flat().includes(c));
+  teams.forEach((t, i) => swap(r, i, t[0]));
+  if (teams[0].length > 1) r.teams = teams;
+  r.at = [0, 0]; r.state = newState(); r.busyUntil = 0;
+}
 
 // ---------- fila (quem perde dá a vez) e torneio mata-mata ----------
 function sit(r, i, ws) {
@@ -234,9 +255,10 @@ function advance(r, winner) {
 }
 function nextGame(r) {
   const c = r.cup;
+  r.lobby = null;
   if (c?.champion) r.cup = null;
   else if (c) { sit(r, 0, c.round[c.at]); sit(r, 1, c.round[c.at + 1]); }
-  else if (r.line.length) {
+  else if (r.line.length && !r.teams && r.kind !== 'cup') {
     const i = 1 - r.state.winner, loser = r.seats[i].ws, next = r.line.shift();
     sit(r, i, next);
     if (loser) r.line.push(loser);
@@ -269,7 +291,7 @@ function cleanPose(m) {
     x: Math.max(-4.5, Math.min(4.5, m.x)), z: Math.max(-3.9, Math.min(3.9, m.z)), ry: m.ry,
     look: { skin: int(m.look?.skin, 0, 3), shirt: int(m.look?.shirt, 0, 7), hair: int(m.look?.hair, 0, 4), style: int(m.look?.style, 0, 2) },
     chalks: int(m.chalks, 0, 1e6),
-    shooting: !!m.shooting,
+    shooting: !!m.shooting, ficha: !!m.ficha,
     moving: !!m.moving, smoking: !!m.smoking, sit: int(m.sit, -1, 20), drink: int(m.drink, 0, 3), sips: int(m.sips, 0, 1e9), tipsy: Number.isFinite(m.tipsy) ? Math.max(0, Math.min(1, m.tipsy)) : 0,
   };
 }
@@ -316,6 +338,7 @@ wss.on('connection', ws => {
       if (!rooms.has(name)) {
         if (rooms.size >= 20) return ws.close();
         rooms.set(name, newRoom(name));
+        if (m.cup) rooms.get(name).kind = 'cup';
       }
       r = rooms.get(name);
       if (!r.members.size) r.pass = pass;
@@ -323,7 +346,7 @@ wss.on('connection', ws => {
       clearTimeout(r.expires);
       r.members.add(ws);
       ws.who = cleanName(m.name) || `Visitante ${id}`;
-      seat = m.play ? join(r, ws, m.token.slice(0, 64), cleanName(m.name)) : -1;
+      seat = m.play || r.kind === 'cup' ? join(r, ws, m.token.slice(0, 64), cleanName(m.name)) : -1;
       if (seat >= 0) { ws.who = r.seats[seat].name; ws.seat = seat; }
       send(ws, { type: 'welcome', seat, id });
       send(ws, roomRadio(r));
@@ -351,18 +374,39 @@ wss.on('connection', ws => {
       return all(r, { type: 'chat', name: ws.who, text });
     }
     if (m.type === 'line') {
-      if (ws.seat >= 0 || r.cup) return;
+      if (ws.seat >= 0 || r.cup || r.kind === 'cup' || r.teams) return;
       r.line = r.line.includes(ws) ? r.line.filter(c => c !== ws) : [...r.line, ws];
       const free = r.seats.findIndex(s => !s.ws);
       if (free >= 0 && r.line.includes(ws)) sit(r, free, ws);
+      return sync(r);
+    }
+    // ficha na mesa: qualquer pessoa da sala abre e monta uma partida nova, se não há uma em andamento
+    if (m.type === 'ficha') {
+      if (r.kind === 'cup' || r.lobby || playing(r)) return;
+      r.lobby = [[], []];
+      return sync(r);
+    }
+    if (m.type === 'lobby') {
+      if (!r.lobby || playing(r)) return;
+      if (m.op === 'join' && (m.team === 0 || m.team === 1)) {
+        const team = r.lobby[m.team], was = team.includes(ws);
+        r.lobby = r.lobby.map(t => t.filter(c => c !== ws));
+        if (!was && r.lobby[m.team].length < 2) r.lobby[m.team].push(ws);
+      } else if (m.op === 'start') {
+        const [a, b] = r.lobby;
+        if (!a.length || a.length !== b.length) return;
+        startTeams(r);
+      } else if (m.op === 'cancel') r.lobby = null;
       return sync(r);
     }
     // daqui para baixo é a partida: só quem está jogando
     seat = ws.seat ?? -1;
     if (seat < 0 || r.seats[seat].ws !== ws) return;
     if (m.type === 'cup') {
-      const players = [...r.seats.map(s => s.ws).filter(Boolean), ...r.line];
-      if (r.cup || players.length < 3) return send(ws, { type: 'chat', name: 'Mesa', text: 'O torneio precisa de 3 ou mais: quem assiste entra na fila antes.' });
+      // sala de torneio: todo mundo que está nela compete
+      const players = [...new Set([...r.seats.map(s => s.ws).filter(Boolean), ...r.members])];
+      if (r.kind !== 'cup' || (r.cup && !r.cup.champion)) return;
+      if (players.length < 3) return send(ws, { type: 'chat', name: 'Mesa', text: 'O torneio precisa de 3 ou mais pessoas na sala.' });
       r.cup = { round: players, winners: [], at: 0, phase: 1 };
       r.line = []; nextGame(r); r.state = newState(); r.busyUntil = 0;
       return sync(r);
@@ -384,6 +428,13 @@ wss.on('connection', ws => {
       r.busyUntil = Date.now() + time * 900;
       if (state.winner !== null) { r.seats[state.winner].wins++; if (r.cup) advance(r, r.seats[state.winner].ws); }
       all(r, { type: 'shot', shot: m.shot, before, after: state, ...info(r) });
+      // em dupla, depois que as bolas param, o parceiro assume a próxima vez do time que acabou de jogar
+      if (r.teams?.[seat].length > 1 && state.winner === null && state.turn !== seat) setTimeout(() => {
+        if (r.state !== state || !r.teams) return;
+        r.at[seat] = (r.at[seat] + 1) % r.teams[seat].length;
+        swap(r, seat, r.teams[seat][r.at[seat]]);
+        sync(r);
+      }, time * 1000 + 300).unref();
     }
   });
   ws.on('close', () => {
@@ -394,7 +445,14 @@ wss.on('connection', ws => {
     if (r.cup && !r.cup.champion && [...r.cup.round, ...r.cup.winners].includes(ws)) { r.cup = null; all(r, { type: 'chat', name: 'Mesa', text: `Torneio cancelado: ${ws.who} saiu.` }); }
     seat = ws.seat ?? -1;
     all(r, { type: 'gone', id });
-    if (seat >= 0 && r.seats[seat].ws === ws) r.seats[seat].ws = null;
+    if (r.lobby) r.lobby = r.lobby.map(t => t.filter(c => c !== ws));
+    if (r.teams) r.teams = r.teams.map(t => t.filter(c => c !== ws));
+    if (seat >= 0 && r.seats[seat].ws === ws) {
+      r.seats[seat].ws = null;
+      const partner = r.teams?.[seat][0];
+      if (partner) { r.at[seat] = 0; swap(r, seat, partner); }
+    }
+    if (r.teams?.some(t => !t.length) || r.teams?.every(t => t.length < 2)) r.teams = null;
     sync(r);
     // sala vazia some depois de 10 minutos (dá tempo de reconectar)
     if (!r.members.size) r.expires = setTimeout(() => rooms.delete(r.name), 10 * 60000).unref();
