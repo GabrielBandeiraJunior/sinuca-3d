@@ -25,7 +25,7 @@ const radminIp = () => Object.values(networkInterfaces()).flat().find(i => i.fam
 let viewers = 0, idle;
 const quitAfter = ms => { if (hidden) idle = setTimeout(() => process.exit(0), ms); };
 quitAfter(3 * 60000);
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ico': 'image/x-icon' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
 // no .exe os arquivos do jogo vão embutidos; fora dele, vêm da pasta public
 async function asset(name) {

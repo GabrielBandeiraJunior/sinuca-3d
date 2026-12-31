@@ -1,4 +1,5 @@
 // Controles, câmera, sons e modos de jogo
+import { label } from './icons.js';
 import * as THREE from 'three';
 import { renderer, scene, camera, cueStick, setCue, syncBalls, lamp, updateFalls } from './scene.js';
 import { R, step, isMoving } from './shared/physics.js';
@@ -499,9 +500,9 @@ function frame(now) {
   $('fill').style.height = pull * 100 + '%';
   people.updatePeople(dt);
   const hint = walk.on ? people.seatHint() : null;
-  $('sitbtn').hidden = !hint; if (hint) $('sitbtn').textContent = '🪑 ' + hint;
-  $('viewbtn').textContent = walk.first ? '👤 3ª pessoa (V)' : '👁 1ª pessoa (V)';
-  $('walkbtn').hidden = !mode || spectator(); $('walkbtn').textContent = walk.on ? '🎱 Voltar à mesa (F)' : '🚶 Passear (F)';
+  $('sitbtn').hidden = !hint; if (hint) label($('sitbtn'), 'chair', hint);
+  label($('viewbtn'), walk.first ? 'person' : 'eye', walk.first ? '3ª pessoa (V)' : '1ª pessoa (V)');
+  $('walkbtn').hidden = !mode || spectator(); label($('walkbtn'), walk.on ? 'table' : 'walk', walk.on ? 'Voltar à mesa (F)' : 'Passear (F)');
   // conta aos outros onde você está (parado, só de vez em quando)
   if (mode === 'lan' && ws?.readyState === 1 && now - posedAt > 90) {
     const mineNow = !walk.on && seat >= 0 && state.turn === seat && !anim && cue.in ? { ...people.pose(), ...people.atTable(cue, yaw) } : people.pose();

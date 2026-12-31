@@ -1,4 +1,5 @@
 // Ajustes do jogador (sensibilidade e volumes), guardados no navegador
+import { label } from './icons.js';
 import { volume } from './sound.js';
 import { graphicsPanel } from './graphics.js';
 
@@ -35,7 +36,7 @@ function checkVersion(fresh) {
     document.getElementById('version').dataset.old = version;
     document.getElementById('version').textContent = update ? `Versão ${version}. Há uma nova: ${latest}` : `Versão ${version}`;
     document.getElementById('update').className = update ? 'new' : '';
-    if (latest) document.querySelector('#update a').textContent = `⬇ Baixar a versão ${latest}`;
+    if (latest) label(document.querySelector('#update a'), 'download', `Baixar a versão ${latest}`);
     if (canUpdate) autoUpdate(update && latest, version);
     return { update, latest };
   }).catch(() => {});
@@ -47,7 +48,7 @@ checkButton.onclick = async () => {
   checkButton.disabled = true; checkButton.textContent = 'Buscando...';
   const found = await checkVersion(true);
   checkButton.textContent = !found?.latest ? 'Não consegui consultar o GitHub' : found.update ? `Versão ${found.latest} encontrada` : 'Você já tem a mais recente';
-  setTimeout(() => { checkButton.disabled = false; checkButton.textContent = '🔄 Buscar atualização'; }, 4000);
+  setTimeout(() => { checkButton.disabled = false; label(checkButton, 'refresh', 'Buscar atualização'); }, 4000);
 };
 
 // no .exe o botão atualiza o próprio jogo, sem fechar a janela
@@ -55,7 +56,7 @@ function autoUpdate(latest, version) {
   const link = document.querySelector('#update a'), label = document.getElementById('version');
   link.hidden = !latest;
   if (!latest) { label.textContent += ' (a mais recente)'; return; }
-  link.textContent = `⬇ Atualizar da ${version} para a ${latest}`;
+  label(link, 'download', `Atualizar da ${version} para a ${latest}`);
   link.onclick = async e => {
     e.preventDefault();
     if (!confirm('O jogo vai reiniciar e a partida atual será perdida. Atualizar agora?')) return;

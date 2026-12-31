@@ -99,26 +99,28 @@
   #menu > *, #settings, #radio, #queue li, #walkbar button { animation: surge .25s ease-out backwards; }
   .mini { transition: transform .2s ease; }
   .box.side.on { transition: box-shadow .3s ease; box-shadow: 0 0 18px #ffd98a55; }
+  .ic { width: 20px; height: 20px; vertical-align: -5px; margin-right: 6px; }
+  .ic.solo { margin: 0; }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body>
 <div id="hud" class="box"><span class="p" id="p0"></span><span class="p" id="p1"></span><div id="msg"></div><button id="again">Jogar de novo</button></div>
 <div id="tools">
-  <button id="gear">⚙ Configurações</button>
-  <button id="replay" hidden>⟲ Replay (R)</button>
-  <button id="undo" hidden>↶ Desfazer (Z)</button>
+  <button id="gear"><img class="ic" src="icons/gear.svg" alt="">Configurações</button>
+  <button id="replay" hidden><img class="ic" src="icons/replay.svg" alt="">Replay (R)</button>
+  <button id="undo" hidden><img class="ic" src="icons/undo.svg" alt="">Desfazer (Z)</button>
   <button id="rack" hidden>Arrumar as bolas</button>
-  <button id="radiobtn">📻 Rádio</button>
+  <button id="radiobtn"><img class="ic" src="icons/radio.svg" alt="">Rádio</button>
 </div>
 <div id="settings" class="box"></div>
 <div id="radio" hidden>
-  <div class="head"><span>📻 Rádio do bar</span><button id="radioclose" title="Fechar">✕</button></div>
+  <div class="head"><span><img class="ic" src="icons/radio.svg" alt="">Rádio do bar</span><button id="radioclose" title="Fechar"><img class="ic solo" src="icons/close.svg" alt=""></button></div>
   <div id="nowplaying"></div>
-  <div class="controls"><button id="prev" title="Anterior">⏮</button><button id="playpause" title="Tocar ou pausar">▶</button><button id="next" title="Pular">⏭</button></div>
-  <label class="vol">🔊<input id="radiovol" type="range" min="0" max="1" step="0.05" title="Volume da sala"></label>
+  <div class="controls"><button id="prev" title="Anterior"><img class="ic solo" src="icons/prev.svg" alt=""></button><button id="playpause" title="Tocar ou pausar"><img class="ic solo" src="icons/play.svg" alt=""></button><button id="next" title="Pular"><img class="ic solo" src="icons/next.svg" alt=""></button></div>
+  <label class="vol"><img class="ic" src="icons/speaker.svg" alt=""><input id="radiovol" type="range" min="0" max="1" step="0.05" title="Volume da sala"></label>
   <ol id="queue"></ol>
-  <form id="radioform"><input id="link" placeholder="Link do YouTube ou .mp3" autocomplete="off"><button title="Adicionar à fila">＋</button></form>
+  <form id="radioform"><input id="link" placeholder="Link do YouTube ou .mp3" autocomplete="off"><button title="Adicionar à fila"><img class="ic solo" src="icons/plus.svg" alt=""></button></form>
   <div id="radionote"></div>
 </div>
 <div id="yt"><div id="ytplayer"></div></div>
@@ -127,10 +129,10 @@
   <button id="walkbtn" hidden></button>
   <button id="sitbtn" class="act" hidden></button>
   <button id="viewbtn" class="act"></button>
-  <button id="smokebtn" class="act">🚬 Cigarro (1)</button>
-  <button class="act" data-drink="1">🍺 Cerveja (2)</button>
-  <button class="act" data-drink="2">🥃 Cachaça (3)</button>
-  <button class="act" data-drink="3">🍹 Caipirinha (4)</button>
+  <button id="smokebtn" class="act"><img class="ic" src="icons/cigarette.svg" alt="">Cigarro (1)</button>
+  <button class="act" data-drink="1"><img class="ic" src="icons/beer.svg" alt="">Cerveja (2)</button>
+  <button class="act" data-drink="2"><img class="ic" src="icons/cachaca.svg" alt="">Cachaça (3)</button>
+  <button class="act" data-drink="3"><img class="ic" src="icons/caipirinha.svg" alt="">Caipirinha (4)</button>
 </div>
 <div id="side0" class="box side"></div><div id="side1" class="box side"></div>
 <div id="help" class="box">
@@ -168,8 +170,8 @@
     <button data-mode="bot" data-level="dificil">Bot difícil</button>
     <button data-mode="treino">Treino livre</button>
   </div>
-  <button id="menugear" type="button">⚙ Configurações</button>
-  <div id="update"><p id="friend"></p><p id="version"></p><button id="check" type="button">🔄 Buscar atualização</button> <a href="https://github.com/GabrielBandeiraJunior/sinuca-3d/releases/latest/download/Sinuca.exe" target="_blank" rel="noopener">⬇ Baixar a versão mais recente</a></div>
+  <button id="menugear" type="button"><img class="ic" src="icons/gear.svg" alt="">Configurações</button>
+  <div id="update"><p id="friend"></p><p id="version"></p><button id="check" type="button"><img class="ic" src="icons/refresh.svg" alt="">Buscar atualização</button> <a href="https://github.com/GabrielBandeiraJunior/sinuca-3d/releases/latest/download/Sinuca.exe" target="_blank" rel="noopener"><img class="ic" src="icons/download.svg" alt="">Baixar a versão mais recente</a></div>
 </div>
 <script type="module" src="./main.js"></script>
 </body>

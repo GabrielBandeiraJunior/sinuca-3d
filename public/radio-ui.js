@@ -1,4 +1,5 @@
 // Rádio do bar: menu, fila e som (YouTube ou link direto de áudio)
+import { label } from './icons.js';
 import * as THREE from 'three';
 import { events } from './settings.js';
 import { volume } from './sound.js';
@@ -48,15 +49,16 @@ function draw() {
   list.replaceChildren(...state.queue.map((track, i) => {
     const li = document.createElement('li'), name = document.createElement('button');
     li.className = track.id === state.current ? 'now' : '';
-    const button = (el, text, tip, msg, off) => Object.assign(el, { textContent: text, title: tip, disabled: off, onclick: () => send(msg) });
-    button(name, track.title, 'Tocar agora', { op: 'play', id: track.id }).className = 'name';
-    const small = (...args) => button(document.createElement('button'), ...args);
-    li.append(name, small('▲', 'Subir', { op: 'move', id: track.id, dir: -1 }, i === 0),
-      small('▼', 'Descer', { op: 'move', id: track.id, dir: 1 }, i === state.queue.length - 1), small('✕', 'Tirar da fila', { op: 'remove', id: track.id }));
+    const button = (el, tip, msg, off) => Object.assign(el, { title: tip, disabled: off, onclick: () => send(msg) });
+    button(name, 'Tocar agora', { op: 'play', id: track.id }).className = 'name';
+    name.textContent = track.title;
+    const small = (icon, ...args) => { const el = button(document.createElement('button'), ...args); label(el, icon); return el; };
+    li.append(name, small('up', 'Subir', { op: 'move', id: track.id, dir: -1 }, i === 0),
+      small('down', 'Descer', { op: 'move', id: track.id, dir: 1 }, i === state.queue.length - 1), small('close', 'Tirar da fila', { op: 'remove', id: track.id }));
     return li;
   }));
   $('nowplaying').textContent = current()?.title ?? (state.queue.length ? 'Parado' : 'Fila vazia: cole um link abaixo');
-  $('playpause').textContent = state.playing ? '⏸' : '▶';
+  label($('playpause'), state.playing ? 'pause' : 'play');
   if (document.activeElement !== $('radiovol')) $('radiovol').value = state.volume;
 }
 
