@@ -42,6 +42,7 @@ A mesa fica num boteco, com uma mesinha e um rádio ao lado. Clique com o **bot�
 - **Tontura:** depois de 6 cervejas, 3 cachaças ou 4 caipirinhas (misturando, somam), a vista começa a balançar e o andar entorta. Passa com o tempo.
 - **Menu de mesas:** seu nome no topo, busca pelo nome, ordenação por criação ou quantidade de pessoas, filtro com/sem bot. Cada mesa mostra quantas pessoas há, o jogo e o modo. O rádio só toca para quem está numa mesa.
 - **Mesa em rede:** senha opcional, conversa e reações (tecla T), fila de próximos (quem perde dá a vez) e torneio mata-mata.
+- **Giz:** botão direito no giz (na borda da mesa) põe na mão; **G** passa na ponta do taco, que fica azul por 4 tacadas.
 - **Personagem:** pele, camisa, cabelo e penteado em Configurações. Mesas de bot e treino podem ser assistidas.
 - **PCs modestos:** em vídeo integrado o jogo começa mais leve e reduz a resolução da cena sozinho quando precisa.
 - **Efeitos visuais:** brilho das luzes, cor de boteco, sombras de contato, relevo, neon, chuva na porta, tremor nas tacadas fortes, rastro das bolas, anel na caçapa, confete na vitória, facho de luz, poeira no ar, mariposas e ventilador de teto. Dá para desligar em Configurações.

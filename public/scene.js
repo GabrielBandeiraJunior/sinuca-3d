@@ -130,6 +130,7 @@ woodFrame();
 
 // saia e pés
 const RW = 0.11, ox = HL + W + RW / 2, oz = HW + W + RW / 2;
+export const RAIL_Z = oz;
 for (const s of [-1, 1]) {
   for (const x of [-0.4, 0.4, -0.8, 0.8]) mesh(new THREE.CircleGeometry(0.008, 4).rotateX(-Math.PI / 2), mat(0xf3ead2, 0.3), x * HL, 0.0432, s * oz);
   for (const t of [-1, 1]) mesh(new THREE.CylinderGeometry(0.075, 0.05, 0.7, 20), woodMat, s * (HL), -0.45, t * (HW - 0.02), true);
@@ -199,7 +200,8 @@ const part = (r1, r2, len, x, material) => {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, 16).rotateZ(-Math.PI / 2), material);
   m.position.x = x - len / 2; m.castShadow = true; cueStick.add(m);
 };
-part(0.0062, 0.0062, 0.012, 0, mat(0x2e6fb0, 0.9));
+export const tipMat = mat(0x8a6440, 0.9);
+part(0.0062, 0.0062, 0.012, 0, tipMat);
 part(0.0064, 0.0064, 0.025, -0.012, mat(0xf3ead2, 0.3));
 part(0.0064, 0.011, 0.9, -0.037, mat(0xd9b27c, 0.3));
 part(0.011, 0.0145, 0.52, -0.937, woodMat);

@@ -142,6 +142,72 @@ const ease = v => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2
 const blend = (from, to, t) => from + (to - from) * t;
 const passed = (before, now, mark) => before < mark && now >= mark;
 
+// ---------- passar giz: taco em pé à frente, ponta na altura do queixo ----------
+export const CHALKING = 5; // segundos
+const TIP = 1.457, CUE_Z = 0.34, DOWN = new THREE.Vector3(0, -1, 0);
+function chalkKit(p) {
+  const kit = new THREE.Group();
+  const rod = (r1, r2, len, y, material) => part(kit, new THREE.CylinderGeometry(r1, r2, len, 12), material, 0, y - len / 2, CUE_Z);
+  const tip = new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.9 });
+  rod(0.0066, 0.0066, 0.014, TIP, tip);
+  rod(0.0068, 0.0068, 0.025, TIP - 0.014, flat(0xf3ead2));
+  rod(0.0068, 0.011, 0.9, TIP - 0.039, flat(0xd9b27c));
+  rod(0.011, 0.0145, 0.52, TIP - 0.939, flat(0x5a2f16));
+  const cube = part(kit, new THREE.BoxGeometry(0.03, 0.028, 0.03), flat(0x1e5aa8), 0, TIP, CUE_Z);
+  part(cube, new THREE.SphereGeometry(0.009, 8, 6), flat(0x55a7f0), 0, -0.012, 0).scale.y = 0.3;
+  const dust = Array.from({ length: 16 }, () => part(kit, new THREE.SphereGeometry(0.0028, 5, 4), new THREE.MeshBasicMaterial({ color: 0x6fbcff }), 0, 0, CUE_Z));
+  p.root.add(kit);
+  return { kit, cube, dust, tip };
+}
+// leva o pulso até o ponto pedido (coordenadas do personagem), com o cotovelo para baixo e para fora
+function reach(p, arm, side, to, weight, at) {
+  p.root.updateMatrixWorld(true);
+  const t = p.chest.worldToLocal(p.root.localToWorld(to.clone())).sub(arm.shoulder.position);
+  const up = 0.27, low = 0.28, d = Math.min(up + low - 0.002, Math.max(0.05, t.length())), dir = t.clone().normalize();
+  const bend = Math.acos(Math.max(-1, Math.min(1, (up * up + d * d - low * low) / (2 * up * d))));
+  const pole = new THREE.Vector3(side * 0.7, -1, -0.2);
+  pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+  const upper = dir.clone().multiplyScalar(Math.cos(bend)).addScaledVector(pole, Math.sin(bend));
+  const fore = dir.multiplyScalar(d).addScaledVector(upper, -up).normalize();
+  const shoulder = new THREE.Quaternion().setFromUnitVectors(DOWN, upper);
+  const elbow = new THREE.Quaternion().setFromUnitVectors(DOWN, fore.applyQuaternion(shoulder.clone().invert()));
+  arm.shoulder.quaternion.slerp(shoulder, weight);
+  arm.elbow.quaternion.slerp(elbow, weight);
+  const hand = new THREE.Quaternion();
+  if (at) { // dedos apontados para o que a mão segura
+    p.root.updateMatrixWorld(true);
+    const aim = p.root.localToWorld(at.clone()), from = arm.hand.getWorldPosition(new THREE.Vector3());
+    const inv = arm.elbow.getWorldQuaternion(new THREE.Quaternion()).invert();
+    hand.setFromUnitVectors(DOWN, aim.sub(from).normalize().applyQuaternion(inv));
+  }
+  arm.hand.quaternion.slerp(hand, weight);
+}
+function chalkPose(p, dt) {
+  if (p.seenChalk === undefined) p.seenChalk = p.chalks ?? 0;
+  if ((p.chalks ?? 0) !== p.seenChalk) { p.seenChalk = p.chalks; p.chalkT = CHALKING; }
+  p.chalkT = Math.max(0, (p.chalkT ?? 0) - dt);
+  if (!p.chalkT) { if (p.kit) p.kit.kit.visible = false; return; }
+  p.kit ??= chalkKit(p);
+  const { kit, cube, dust, tip } = p.kit, t = CHALKING - p.chalkT;
+  const w = ease(t / 0.6) * ease(p.chalkT / 0.5);
+  const near = ease((t - 0.7) / 0.6) * ease((3.9 - t) / 0.5); // giz encosta na ponta e sai para admirar
+  const turn = t * 11;
+  kit.visible = true;
+  cube.position.set(blend(-0.11, Math.cos(turn) * 0.006, near), blend(TIP - 0.1, TIP + 0.012 + Math.sin(turn * 2) * 0.004, near), CUE_Z + Math.sin(turn) * 0.006 * near);
+  cube.rotation.set(Math.sin(turn) * 0.25 * near, turn * 0.35, Math.cos(turn) * 0.25 * near);
+  tip.color.set(0x8a6440).lerp(new THREE.Color(0x2f9bff), ease((t - 1.2) / 2.2)); // a ponta vai azulando
+  dust.forEach((m, i) => { // pó azul caindo enquanto esfrega (e um sopro no final)
+    const blow = t > 4, age = blow ? (t - 4) * 1.6 + (i % 4) * 0.05 : (t * 1.7 + i / dust.length) % 1;
+    m.visible = blow ? age < 1 : near > 0.6 && t > 1.3;
+    const a = i * 2.4, spread = blow ? age * 0.09 : 0.008 + age * 0.02;
+    m.position.set(Math.cos(a) * spread, TIP - (blow ? age * 0.05 : age * age * 0.22), CUE_Z + Math.sin(a) * spread + (blow ? age * 0.1 : 0));
+  });
+  reach(p, p.arms[1], 1, new THREE.Vector3(0.035, 1.06, CUE_Z - 0.02), w);
+  reach(p, p.arms[0], -1, cube.position.clone().add(new THREE.Vector3(-0.072, -0.012, -0.012)), w, cube.position);
+  p.head.rotation.set(blend(p.head.rotation.x, 0.16 + (t > 3.9 && t < 4.5 ? -0.08 : 0), w), blend(p.head.rotation.y, 0, w), p.head.rotation.z);
+  if (t > 3.95 && t < 4.4) p.face.hole.scale.set(0.6, 0.4, 1); // sopra o excesso
+}
+
 function animate(p, dt, firstPerson = false) {
   const sound = name => foley(name, p.x, FLOOR + 1.2, p.z);
   p.clock += dt;
@@ -199,6 +265,7 @@ function animate(p, dt, firstPerson = false) {
     const side = i ? 1 : -1, holding = i ? p.drink > 0 : p.smoking, up = i ? lift : toMouth;
     let shoulder = blend(-side * swing * 0.5 + 0.02 * breath, -0.35, seat), elbow = blend(-0.15 - g * (0.3 + 0.2 * Math.max(0, side * swing)), -0.95, seat);
     if (holding && !(firstPerson === false && seat > 0.5)) { shoulder = firstPerson ? -1.45 : -0.22 + shoulder * 0.3; elbow = firstPerson ? -0.45 : -1.15; }
+    arm.shoulder.rotation.y = arm.elbow.rotation.y = arm.elbow.rotation.z = arm.hand.rotation.y = arm.hand.rotation.z = 0;
     arm.shoulder.rotation.x = blend(shoulder, firstPerson ? -1.25 : -0.95, up);
     arm.elbow.rotation.x = blend(elbow, firstPerson ? -1.75 : -2.25, up);
     arm.shoulder.rotation.z = side * blend(firstPerson && holding ? -0.08 : 0.09, -0.34, up); // em 1ª pessoa a mão vem para a frente dos olhos
@@ -218,6 +285,7 @@ function animate(p, dt, firstPerson = false) {
   p.drinks.forEach((prop, k) => { if (prop) prop.visible = p.drink === k; });
   p.root.position.set(p.x, FLOOR, p.z);
   p.root.rotation.y = p.ry;
+  chalkPose(p, dt);
 }
 
 // ---------- você e os outros ----------
@@ -235,7 +303,7 @@ export function addOther(pose) {
   }
   p.to = pose;
   paint(p, pose.look);
-  Object.assign(p, { moving: pose.moving, sit: pose.sit, smoking: pose.smoking, drink: pose.drink, sips: pose.sips, tipsy: pose.tipsy ?? 0 });
+  Object.assign(p, { chalks: pose.chalks, moving: pose.moving, sit: pose.sit, smoking: pose.smoking, drink: pose.drink, sips: pose.sips, tipsy: pose.tipsy ?? 0 });
 }
 export function removeOther(id) {
   const p = others.get(id);
@@ -284,7 +352,7 @@ const blocked = (x, z) => Math.abs(x) > 4.35 || Math.abs(z) > 3.75 || obstacles.
 export function move(dt, keys, heading) {
   const forward = (keys.has('w') || keys.has('arrowup')) - (keys.has('s') || keys.has('arrowdown'));
   const right = (keys.has('d') || keys.has('arrowright')) - (keys.has('a') || keys.has('arrowleft'));
-  me.moving = !!(forward || right) && me.sit < 0;
+  me.moving = !!(forward || right) && me.sit < 0 && !me.chalkT;
   if (!me.moving) return;
   heading += Math.sin(me.clock * 1.9) * 0.45 * me.tipsy;
   let dx = Math.cos(heading) * forward - Math.sin(heading) * right, dz = Math.sin(heading) * forward + Math.cos(heading) * right;
@@ -304,7 +372,7 @@ export function atTable(cue, angle) {
   return { x: cue.x + dx * t, z: cue.z + dz * t, ry: Math.atan2(-dx, -dz), moving: false, sit: -1 };
 }
 
-export const pose = () => ({ look: me.chosen, x: me.x, z: me.z, ry: me.ry, moving: me.moving, sit: me.sit, smoking: me.smoking, drink: me.drink, sips: me.sips, tipsy: Math.round(me.tipsy * 100) / 100 });
+export const pose = () => ({ chalks: me.chalks ?? 0, look: me.chosen, x: me.x, z: me.z, ry: me.ry, moving: me.moving, sit: me.sit, smoking: me.smoking, drink: me.drink, sips: me.sips, tipsy: Math.round(me.tipsy * 100) / 100 });
 
 export function updatePeople(dt) {
   // a tontura chega aos poucos e passa devagar (uns 4 minutos por rodada)

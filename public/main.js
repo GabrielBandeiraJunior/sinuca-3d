@@ -9,6 +9,7 @@ import { newState, place, beginShot, endShot, cloneState, minElevation } from '.
 import { radio } from './bar.js';
 import { openRadio, closeRadio, setRadioRoom, radioError, enterMatch, leaveMatch, show as showRadio } from './radio-ui.js';
 import * as people from './people.js';
+import { chalk, hold, overChalk, chalked, usedTip } from './chalk.js';
 import { initSocial, socialRoom, chatMessage, tableInfo } from './social.js';
 import { graphics, applyGraphics } from './graphics.js';
 import * as effects from './effects.js';
@@ -34,6 +35,18 @@ let walkDist = 1.7, walkPitch = 0.3, room = '', secret = '', watching = 0, mirro
 function setView(first) {
   walk.first = first; snap = true;
   walkPitch = first ? 0.1 : 0.3;
+}
+// G: levanta, se afasta da mira e passa o giz; termina sozinho e volta para onde estava
+let chalking = false, backToTable = false;
+function useChalk() {
+  if (!mode || !chalk.held || chalking || anim && !walk.on) return;
+  backToTable = !walk.on;
+  if (!walk.on) setWalk(true);
+  if (people.me.sit >= 0) people.sit();
+  const me = people.me;
+  me.ry = Math.atan2(me.x, me.z); freeYaw = Math.atan2(me.z, me.x); // de costas para a mesa
+  me.moving = false; me.chalks = (me.chalks ?? 0) + 1; me.chalkT = people.CHALKING;
+  me.seenChalk = me.chalks; chalking = true;
 }
 function setWalk(on) {
   walk.on = on && !!mode;
@@ -362,6 +375,7 @@ $('walkbtn').onclick = () => setWalk(!walk.on);
 $('sitbtn').onclick = people.sit;
 $('viewbtn').onclick = () => setView(!walk.first);
 $('smokebtn').onclick = people.smoke;
+$('chalkbtn').onclick = useChalk;
 for (const b of document.querySelectorAll('[data-drink]')) b.onclick = () => people.drink(+b.dataset.drink);
 addEventListener('contextmenu', e => { if (!e.target.closest?.('input[type=text], input:not([type])')) e.preventDefault(); });
 $('again').onclick = () => mode === 'lan' ? tell({ type: 'restart' }) : start(mode, level);
@@ -414,7 +428,9 @@ function overRadio(e) {
 }
 canvas.onpointerup = e => {
   if (drag?.button === 2 && drag.moved < 6 && overRadio(e)) openRadio(e.clientX, e.clientY);
+  else if (drag?.button === 2 && drag.moved < 6 && mode && !chalking && overChalk(ray)) hold(!chalk.held); // overRadio já mirou o raio
   if (drag?.button === 0 && canAct()) {
+    if (pull > 0.03) usedTip();
     if (pull > 0.03) shoot(0.15 + Math.pow(pull, 1.5) * (MAX_POWER - 0.15));
     else if (drag.moved < 6 && state.inHand) {
       const p = tablePoint(e);
@@ -447,6 +463,7 @@ addEventListener('keydown', e => {
     if (k === '1') people.smoke();
     if (k >= '2' && k <= '4') people.drink(+k - 1);
   }
+  if (k === 'g') useChalk();
   if (k === 'r') replay();
   if (k === 'z') undo();
   if (k === 'v') walk.on ? setView(!walk.first) : topView = !topView;
@@ -543,6 +560,17 @@ function frame(now) {
     target.set(mine ? cue.x + Math.cos(a) * ahead : 0, 0, mine ? cue.z + Math.sin(a) * ahead : 0);
     eye.set(target.x - Math.cos(a) * Math.cos(p) * d, Math.sin(p) * d + 0.05, target.z - Math.sin(a) * Math.cos(p) * d);
   }
+  if (chalking) {
+    const me = people.me;
+    if (!me.chalkT || !walk.on) { // acabou (ou a pessoa voltou para a mesa antes)
+      if (!me.chalkT) { chalked(); if (backToTable && !spectator()) setWalk(false); } else me.chalkT = 0;
+      chalking = false; snap = true;
+    } else {
+      const fx = Math.sin(me.ry), fz = Math.cos(me.ry), floor = me.root.position.y;
+      target.set(me.x + fx * 0.34, floor + (walk.first ? 1.43 : 1.25), me.z + fz * 0.34); // olha para a ponta
+      if (!walk.first) eye.set(me.x + fx * 1.15 - fz * 0.75, floor + 1.6, me.z + fz * 1.15 + fx * 0.75); // de frente, meio de lado
+    }
+  }
   const k = snap || (walk.on && walk.first) || (drag && drag.button !== 0) ? 1 : 1 - Math.exp(-dt * 6);
   snap = false;
   camera.position.lerp(eye, k); look.lerp(target, k); camera.lookAt(look);
@@ -557,6 +585,7 @@ function frame(now) {
   if (canvas.style.filter !== blur) canvas.style.filter = blur;
   $('fill').style.height = pull * 100 + '%';
   people.updatePeople(dt);
+  $('chalkbtn').hidden = !mode || !chalk.held || chalking;
   const hint = walk.on ? people.seatHint() : null;
   $('sitbtn').hidden = !hint; if (hint) label($('sitbtn'), 'chair', hint);
   label($('viewbtn'), walk.first ? 'person' : 'eye', walk.first ? '3ª pessoa (V)' : '1ª pessoa (V)');
