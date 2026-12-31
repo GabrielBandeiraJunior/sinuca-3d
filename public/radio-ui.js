@@ -7,7 +7,7 @@ import { radio, radioLight } from './bar.js';
 
 const $ = id => document.getElementById(id);
 const panel = $('radio'), list = $('queue'), note = $('radionote');
-let state = null, receivedAt = 0, loaded = null, audio = null, fx = null, yt = null, ytReady = null, ytVid = null;
+let state = null, receivedAt = 0, inMatch = false, loaded = null, audio = null, fx = null, yt = null, ytReady = null, ytVid = null;
 
 // sozinho, o rádio é o do servidor local; numa sala, é o da sala
 let roomSend = null, localState = null;
@@ -18,6 +18,8 @@ export function setRadioRoom(sendToRoom) {
   roomSend = sendToRoom;
   if (!sendToRoom && localState) show(localState);
 }
+// no menu o rádio fica mudo: a música é do bar, só toca para quem está numa mesa
+export function enterMatch() { inMatch = true; apply(); }
 export const radioError = text => { note.textContent = text; };
 export function show(next) { state = next; receivedAt = Date.now(); draw(); apply(); }
 
@@ -137,7 +139,7 @@ function youtube() {
 
 // deixa o som deste computador igual ao estado da sala
 async function apply() {
-  if (!state) return;
+  if (!state || !inMatch) return;
   const track = current();
   if (track?.id !== loaded?.id) {
     loaded = track ?? null;

@@ -6,7 +6,7 @@ import { initSound, play, rolling } from './sound.js';
 import { prefs } from './settings.js';
 import { newState, place, beginShot, endShot, cloneState, minElevation } from './shared/game.js';
 import { radio } from './bar.js';
-import { openRadio, closeRadio, setRadioRoom, radioError, show as showRadio } from './radio-ui.js';
+import { openRadio, closeRadio, setRadioRoom, radioError, enterMatch, show as showRadio } from './radio-ui.js';
 import * as people from './people.js';
 import { graphics, applyGraphics } from './graphics.js';
 import * as effects from './effects.js';
@@ -189,6 +189,7 @@ function askBot() {
 function start(m, lv) {
   mode = m; level = lv || level;
   initSound();
+  enterMatch();
   $('menu').style.display = 'none';
   setWalk(false); people.clearOthers(); setRadioRoom(null); posed = '';
   bot?.terminate(); botAim = anim = null;
@@ -199,6 +200,7 @@ function start(m, lv) {
   start.last = mode; names = [];
   if (m === 'treino') state.msg = 'Treino livre.';
   if (m === 'lan') { seat = -1; connect(); }
+  announce();
   syncBalls(state.balls); faceCue(); hud();
 }
 
@@ -258,19 +260,53 @@ $('elev').oninput = e => setElev(+e.target.value);
 $('menu').onclick = e => { const b = e.target.closest('button[data-mode]'); if (b) start(b.dataset.mode, b.dataset.level); };
 
 // ---------- salas ----------
+// mesas sem rede (bot, treino, mesmo PC) também avisam o servidor, para aparecer na lista
+let beacon = null, beaconRetry = 0;
+function announce() {
+  clearTimeout(beaconRetry);
+  if (beacon) { beacon.onclose = null; beacon.close(); beacon = null; }
+  if (!mode || mode === 'lan') return;
+  beacon = new WebSocket(`ws://${location.host}`);
+  beacon.onopen = () => beacon.send(JSON.stringify({ type: 'solo', kind: mode, level, name: myName() }));
+  beacon.onclose = () => { beaconRetry = setTimeout(announce, 3000); };
+}
+const LEVELS = { facil: 'fácil', medio: 'médio', dificil: 'difícil' };
+const modeText = r => r.kind === 'bot' ? `Contra o bot · ${LEVELS[r.level]}` : r.kind === 'treino' ? 'Treino' : r.kind === 'local' ? '2 jogadores no mesmo PC' : 'Partida em rede';
+const TABLE_ICON = `<svg viewBox="0 0 100 60" aria-hidden="true"><rect x="2" y="2" width="96" height="56" rx="8" fill="#6b3f22"/><rect x="10" y="10" width="80" height="40" rx="3" fill="#178a52"/>
+  <g fill="#07110b"><circle cx="11" cy="11" r="4"/><circle cx="50" cy="10" r="3.5"/><circle cx="89" cy="11" r="4"/><circle cx="11" cy="49" r="4"/><circle cx="50" cy="50" r="3.5"/><circle cx="89" cy="49" r="4"/></g>
+  <circle cx="32" cy="30" r="3" fill="#f6f1e4"/><circle cx="66" cy="27" r="3" fill="#f2b807"/><circle cx="71" cy="31" r="3" fill="#d62828"/><circle cx="66" cy="35" r="3" fill="#1456c4"/></svg>`;
+let roomData = [], drawn = '';
+const SORTS = {
+  novas: (a, b) => b.created - a.created,
+  antigas: (a, b) => a.created - b.created,
+  cheias: (a, b) => b.people - a.people || b.created - a.created,
+  vazias: (a, b) => a.people - b.people || b.created - a.created,
+};
+const plain = t => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+function drawRooms() {
+  const query = plain($('search').value.trim()), filter = $('filter').value;
+  const list = roomData.filter(r => plain(r.name).includes(query) && (!filter || (r.kind === 'bot') === (filter === 'bot'))).sort(SORTS[$('sort').value]);
+  const next = JSON.stringify([list, roomData.length]);
+  if (next === drawn) return; // sem novidade: não troca os botões debaixo do mouse
+  drawn = next;
+  const el = (tag, text, className = '') => Object.assign(document.createElement(tag), { textContent: text, className });
+  $('roomlist').replaceChildren(...list.map(r => {
+    const card = el('div', '', 'table');
+    card.innerHTML = TABLE_ICON;
+    card.append(el('b', r.name), el('span', `${r.people} ${r.people === 1 ? 'pessoa' : 'pessoas'}`), el('span', r.game, 'dim'), el('span', modeText(r), 'mode'));
+    if (r.players.length) card.append(el('span', r.players.join(' x '), 'dim'));
+    const go = (text, play) => Object.assign(el('button', text), { type: 'button', onclick: () => enter(r.name, play) });
+    if (r.kind === 'lan') card.append(...(r.players.length < 2 ? [go('Jogar', true)] : []), go('Assistir', false));
+    return card;
+  }));
+  if (!list.length) $('roomlist').append(el('p', roomData.length ? 'Nenhuma mesa com esse filtro.' : 'Nenhuma mesa aberta. Crie a primeira.', 'dim'));
+}
 async function listRooms() {
   if ($('menu').style.display === 'none') return;
-  const list = await fetch('/rooms').then(r => r.json()).catch(() => []);
-  $('roomlist').replaceChildren(...list.map(r => {
-    const row = document.createElement('div'), label = document.createElement('span');
-    label.textContent = `${r.name} · ${r.players.join(' x ') || 'mesa livre'} · ${r.people} na sala`;
-    const go = (text, play) => Object.assign(document.createElement('button'), { textContent: text, onclick: () => enter(r.name, play) });
-    row.append(label);
-    if (r.players.length < 2) row.append(go('Jogar', true));
-    row.append(go('Só entrar', false));
-    return row;
-  }));
+  roomData = await fetch('/rooms').then(r => r.json()).catch(() => []);
+  drawRooms();
 }
+$('search').oninput = $('sort').onchange = $('filter').onchange = drawRooms;
 function enter(name, play) { room = name; playing = play; start('lan'); }
 $('newroom').onsubmit = e => { e.preventDefault(); enter($('roomname').value.trim() || 'Salão', true); };
 setInterval(listRooms, 2000); listRooms();

@@ -115,7 +115,8 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (url === '/rooms') {
-    const list = [...rooms.values()].map(r => ({ name: r.name, players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }));
+    const list = [...rooms.values()].map(r => ({ name: r.name, kind: 'lan', game: GAME, created: r.created, players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }))
+      .concat([...solos.values()]);
     return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(JSON.stringify(list));
   }
   if (url === '/version') {
@@ -136,9 +137,11 @@ const wss = new WebSocketServer({ server, maxPayload: 4096 });
 
 // salas: cada uma tem sua partida, seu rádio e quem está dentro dela (jogando ou não)
 const rooms = new Map();
+const solos = new Map(); // mesas sem rede (bot, treino, mesmo PC): só aparecem na lista
+const GAME = 'Sinuca brasileira';
 let nextId = 1;
 const newRoom = name => ({
-  name, members: new Set(), radio: newRadio(), state: newState(), busyUntil: 0, starter: 0,
+  name, created: Date.now(), members: new Set(), radio: newRadio(), state: newState(), busyUntil: 0, starter: 0,
   // o lugar continua guardado para quem caiu, até outra pessoa precisar dele
   seats: [0, 1].map(i => ({ ws: null, token: null, name: `Jogador ${i + 1}`, wins: 0 })),
 });
@@ -186,6 +189,14 @@ wss.on('connection', ws => {
     try { m = JSON.parse(data); } catch { return; }
     if (!m) return;
     if (!r) {
+      if (m.type === 'solo' && ['bot', 'treino', 'local'].includes(m.kind)) {
+        if (solos.size >= 20 && !solos.has(ws)) return ws.close();
+        const who = cleanName(m.name);
+        return solos.set(ws, {
+          name: who ? `Mesa de ${who}` : `Mesa ${id}`, kind: m.kind, level: ['facil', 'medio', 'dificil'].includes(m.level) ? m.level : 'medio',
+          game: GAME, created: solos.get(ws)?.created ?? Date.now(), players: [], people: m.kind === 'local' ? 2 : 1,
+        });
+      }
       if (m.type !== 'join' || typeof m.token !== 'string') return;
       const name = cleanName(m.room) || 'Salão';
       if (!rooms.has(name)) {
@@ -238,6 +249,7 @@ wss.on('connection', ws => {
     }
   });
   ws.on('close', () => {
+    solos.delete(ws);
     if (!r) return;
     r.members.delete(ws);
     all(r, { type: 'gone', id });

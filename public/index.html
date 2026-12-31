@@ -33,7 +33,6 @@
   #tools { position: fixed; left: 14px; top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
   #tools button { padding: 6px 14px; font-size: 13px; }
   #menu { overflow-y: auto; justify-content: safe center !important; }
-  #menu #rooms button { width: auto; }
   #settings { z-index: 7; max-height: 82vh; overflow-y: auto; }
   #settings h4 { margin: 8px 0 2px; color: #ffd98a; }
   #settings select { max-width: 170px; }
@@ -43,12 +42,21 @@
   #walkbar .act, #walkbar [hidden] { display: none; }
   .walking #walkbar .act:not([hidden]) { display: inline-block; }
   .walking #spin, .walking #power, .walking #help, .walking .side { display: none; }
-  #rooms { display: flex; flex-direction: column; gap: 6px; align-items: center; width: 420px; max-width: 92vw; }
-  #newroom, #roomlist div { display: flex; gap: 6px; align-items: center; width: 100%; }
-  #roomlist { width: 100%; max-height: 22vh; overflow-y: auto; }
-  #roomname, #roomlist span { flex: 1; min-width: 0; text-align: left; }
-  #roomname { padding: 8px 10px; border-radius: 8px; border: 0; }
-  #roomlist span { font-size: 13px; }
+  #rooms { display: flex; flex-direction: column; gap: 8px; width: 760px; max-width: 92vw; }
+  #find, #newroom { display: flex; gap: 6px; }
+  #find input, #newroom input { flex: 1; min-width: 0; }
+  #rooms input, #rooms select { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #456; background: #10151a; color: #eee; }
+  #roomlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; min-height: 150px; max-height: 40vh; overflow-y: auto; align-content: start; }
+  #roomlist p { grid-column: 1 / -1; text-align: center; }
+  .table { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 8px; border-radius: 10px; background: #151b22; border: 1px solid #2b3742; text-align: center; font-size: 13px; min-width: 0; }
+  .table svg { width: 100%; max-width: 130px; }
+  .table b, .table span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .table .mode { color: #ffd166; }
+  .dim { color: #9aa; }
+  .table button { width: 100% !important; padding: 5px; margin-top: 2px; }
+  #solo { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 92vw; }
+  #menu #solo button { width: auto; padding: 8px 14px; }
+  #newroom button { width: auto !important; }
   #radio { position: fixed; width: 300px; z-index: 6; padding: 12px; border-radius: 14px; font-size: 13px; color: #f4efe0;
     background: linear-gradient(#3a1a14f5, #1d100cf5); border: 1px solid #b08a4a; box-shadow: 0 14px 40px #000a; }
   #radio[hidden] { display: none; }
@@ -143,15 +151,21 @@
 <div id="menu" class="box">
   <h1>Sinuca 3D</h1>
   <input id="name" maxlength="16" placeholder="Seu nome">
-  <button data-mode="local">2 jogadores neste PC</button>
-  <button data-mode="bot" data-level="facil">Contra o bot: fácil</button>
-  <button data-mode="bot" data-level="medio">Contra o bot: médio</button>
-  <button data-mode="bot" data-level="dificil">Contra o bot: difícil</button>
-  <button data-mode="treino">Treino livre</button>
   <div id="rooms">
-    <b>Salas em rede (Radmin)</b>
-    <form id="newroom"><input id="roomname" placeholder="Nome da sala" maxlength="16" autocomplete="off"><button type="submit">Criar / entrar</button></form>
+    <div id="find">
+      <input id="search" type="search" placeholder="Pesquisar mesa pelo nome" autocomplete="off">
+      <select id="sort" title="Ordenar"><option value="novas">Mais novas</option><option value="antigas">Mais antigas</option><option value="cheias">Mais pessoas</option><option value="vazias">Menos pessoas</option></select>
+      <select id="filter" title="Filtrar"><option value="">Com e sem bot</option><option value="bot">Só com bot</option><option value="sem">Sem bot</option></select>
+    </div>
     <div id="roomlist"></div>
+    <form id="newroom"><input id="roomname" placeholder="Nome da nova mesa em rede" maxlength="16" autocomplete="off"><button type="submit">Criar / entrar</button></form>
+  </div>
+  <div id="solo">
+    <button data-mode="local">2 jogadores neste PC</button>
+    <button data-mode="bot" data-level="facil">Bot fácil</button>
+    <button data-mode="bot" data-level="medio">Bot médio</button>
+    <button data-mode="bot" data-level="dificil">Bot difícil</button>
+    <button data-mode="treino">Treino livre</button>
   </div>
   <button id="menugear" type="button">⚙ Configurações</button>
   <div id="update"><p id="friend"></p><p id="version"></p><a href="https://github.com/GabrielBandeiraJunior/sinuca-3d/releases/latest/download/Sinuca.exe" target="_blank" rel="noopener">⬇ Baixar a versão mais recente</a></div>
