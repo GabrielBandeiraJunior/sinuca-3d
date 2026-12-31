@@ -38,13 +38,15 @@ function checkVersion(fresh) {
     document.getElementById('update').className = update ? 'new' : '';
     if (latest) label(document.querySelector('#update a'), 'download', `Baixar a versão ${latest}`);
     const link = document.querySelector('#update a');
+    // no .exe o botão nunca é um link: mesmo que algo falhe, não abre o navegador para baixar
+    if (exe) { link.removeAttribute('href'); link.removeAttribute('target'); link.style.cursor = 'pointer'; }
     if (canUpdate) autoUpdate(update && latest, version);
     else if (exe) { // aberto pelo link: quem atualiza é o PC que está com o jogo, nada para baixar aqui
       link.hidden = true;
       document.getElementById('version').textContent += ' (atualize pelo Sinuca.exe do PC que abriu o jogo)';
     } else link.hidden = false; // rodando pelo código-fonte
     return { update, latest };
-  }).catch(() => {});
+  }).catch(err => console.error('checagem de versão', err));
 }
 checkVersion();
 setInterval(checkVersion, 60000);
@@ -58,26 +60,26 @@ checkButton.onclick = async () => {
 
 // no .exe o botão atualiza o próprio jogo, sem fechar a janela
 function autoUpdate(latest, version) {
-  const link = document.querySelector('#update a'), label = document.getElementById('version');
+  const link = document.querySelector('#update a'), status = document.getElementById('version');
   link.hidden = !latest;
-  if (!latest) { label.textContent += ' (a mais recente)'; return; }
+  if (!latest) { status.textContent += ' (a mais recente)'; return; }
   label(link, 'download', `Atualizar da ${version} para a ${latest}`);
   link.onclick = async e => {
     e.preventDefault();
     if (!confirm('O jogo vai reiniciar e a partida atual será perdida. Atualizar agora?')) return;
     updatingNow = true;
-    link.hidden = true; label.textContent = 'Baixando a versão nova...';
+    link.hidden = true; status.textContent = 'Baixando a versão nova...';
     try {
       const res = await fetch('/update', { method: 'POST', headers: { 'X-Sinuca': '1' } });
       if (!res.ok) throw new Error(await res.text());
-      label.textContent = 'Reiniciando...';
+      status.textContent = 'Reiniciando...';
       for (let i = 0; i < 60; i++) { // espera o servidor novo responder e recarrega
         await new Promise(r => setTimeout(r, 1000));
         const now = await fetch('/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-        if (now && now.version !== label.dataset.old) return location.reload();
+        if (now && now.version !== status.dataset.old) return location.reload();
       }
       throw new Error('O jogo não voltou. Abra o Sinuca.exe de novo.');
-    } catch (err) { updatingNow = false; label.textContent = err.message; link.hidden = false; }
+    } catch (err) { updatingNow = false; status.textContent = err.message; link.hidden = false; }
   };
 }
 
