@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { scene } from './scene.js';
 
 const FLOOR = -0.8, X = 4.6, Z = 4;
+const before = new Set(scene.children);
 export const chairs = [];
 // onde não dá para passar (mesa, balcão, freezer, mesinhas, engradados)
 export const obstacles = [
@@ -176,3 +177,38 @@ box(0.3, 0.02, 0.03, steel, 0, 0.245, 0, radio);
 cyl(0.003, 0.003, 0.3, steel, 0.19, 0.34, -0.04, radio, 6).rotation.z = -0.5;
 const light = add(new THREE.SphereGeometry(0.009, 8, 6), new THREE.MeshBasicMaterial({ color: 0x441111 }), 0, 0.045, 0.068, radio);
 export const radioLight = on => light.material.color.set(on ? 0x55ff66 : 0x441111);
+
+// ---------- desempenho: junta as peças paradas de mesmo material, com o mesmo desenho ----------
+// (centenas de garrafas e pernas viram poucas malhas; o rádio fica de fora porque é clicável)
+function mergeStatic(roots) {
+  const groups = new Map();
+  const visit = o => {
+    if (o === radio) return;
+    const m = o.material;
+    if (o.isMesh && m.isMeshStandardMaterial && !m.transparent && o.visible && o.geometry.index) {
+      const key = [m.color.getHex(), m.roughness, m.metalness, m.emissive.getHex(), m.emissiveIntensity, m.map?.uuid, m.emissiveMap?.uuid, m.side, o.castShadow, o.receiveShadow].join();
+      groups.has(key) ? groups.get(key).push(o) : groups.set(key, [o]);
+    }
+    o.children.forEach(visit);
+  };
+  roots.forEach(visit);
+  scene.updateMatrixWorld(true);
+  for (const meshes of groups.values()) {
+    if (meshes.length < 2) continue;
+    const parts = meshes.map(o => o.geometry.clone().applyMatrix4(o.matrixWorld));
+    const merged = new THREE.BufferGeometry(), index = [];
+    for (const name of ['position', 'normal', 'uv']) {
+      const data = new Float32Array(parts.reduce((n, g) => n + g.attributes[name].array.length, 0));
+      parts.reduce((offset, g) => { data.set(g.attributes[name].array, offset); return offset + g.attributes[name].array.length; }, 0);
+      merged.setAttribute(name, new THREE.BufferAttribute(data, parts[0].attributes[name].itemSize));
+    }
+    parts.reduce((base, g) => { for (const i of g.index.array) index.push(base + i); return base + g.attributes.position.count; }, 0);
+    merged.setIndex(index);
+    const one = new THREE.Mesh(merged, meshes[0].material);
+    one.castShadow = meshes[0].castShadow; one.receiveShadow = meshes[0].receiveShadow;
+    scene.add(one);
+    meshes.forEach(o => o.removeFromParent());
+    parts.forEach(g => g.dispose());
+  }
+}
+mergeStatic(scene.children.filter(o => !before.has(o)));

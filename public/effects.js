@@ -1,8 +1,8 @@
 // Acabamento visual: brilho, cor, sombras de contato, relevo, luzes do bar, chuva, poeira e tremor
 import * as THREE from 'three';
-import { renderer, scene, camera, lamp, ballMeshes } from './scene.js';
+import { renderer, scene, camera, lamp, ballMeshes, cueStick } from './scene.js';
 import { obstacles, chairs } from './bar.js';
-import { graphics } from './graphics.js';
+import { graphics, weakGpu } from './graphics.js';
 import { R } from './shared/physics.js';
 
 const FLOOR = -0.8;
@@ -72,31 +72,15 @@ for (const [map, z, opacity] of [[far, 3.946, 0.45], [drops, 3.943, 0.9]]) {
   rain.position.set(1.8, FLOOR + 1.08, z); rain.rotation.y = Math.PI; scene.add(rain);
 }
 
-// ---------- poeira de giz e de pano, onda do impacto e tremor ----------
-const bursts = [];
+// ---------- tremor e anel da caçapa ----------
 let shake = 0;
-function burst(x, y, z, color, count, speed, size) {
-  count = Math.round(count); // quantidade quebrada estourava o vetor e parava o jogo
-  const positions = new Float32Array(count * 3), velocity = [];
-  for (let i = 0; i < count; i++) {
-    positions.set([x, y, z], i * 3);
-    const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random() * 0.7);
-    velocity.push([Math.cos(a) * v, Math.random() * speed * 0.8, Math.sin(a) * v]);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  const points = new THREE.Points(geometry, new THREE.PointsMaterial({ map: soft, color, size, transparent: true, depthWrite: false }));
-  points.frustumCulled = false; scene.add(points);
-  bursts.push({ points, velocity, age: 0, life: 0.55 });
-}
 
 // chamado a cada batida da física (tipo, velocidade, posição)
 export function impact(type, speed, x, z) {
   if (!graphics.effects) return;
-  if (type === 'cue') { burst(x, R, z, 0x4d9fe0, 14, 0.25, 0.018); shake = Math.max(shake, Math.min(1, (speed - 2.5) / 4)); }
-  else if (type === 'ball' && speed > 1.2) { burst(x, R, z, 0xfff6dd, Math.min(16, 4 + speed * 3), 0.2, 0.012); shake = Math.max(shake, Math.min(0.7, (speed - 3) / 4)); }
-  else if (type === 'cushion' && speed > 1) burst(x, R, z, 0x8fe0a8, 8, 0.18, 0.012);
-  else if (type === 'pocket') { burst(x, R * 0.6, z, 0xd9c4a0, 12, 0.15, 0.014); burst(x, R, z, 0xffd36b, 22, 0.55, 0.016); wave(x, z); }
+  if (type === 'cue') shake = Math.max(shake, Math.min(1, (speed - 2.5) / 4));
+  else if (type === 'ball') shake = Math.max(shake, Math.min(0.7, (speed - 3) / 4));
+  else if (type === 'pocket') wave(x, z);
 }
 
 // ---------- luz e ar do bar: facho da luminária, poeira, mariposas e ventilador ----------
@@ -211,7 +195,7 @@ function animateExtras(dt, now, winner) {
 const screen = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), stage = new THREE.Scene();
 stage.add(quad);
 const target = (samples = 0) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
-const full = target(4), a = target(), b = target();
+const full = target(weakGpu ? 2 : 4), a = target(), b = target();
 const vertexShader = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const shader = (uniforms, fragmentShader, extra) => new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false, ...extra });
 const bright = shader({ map: { value: null } }, `uniform sampler2D map; varying vec2 vUv;
@@ -244,7 +228,31 @@ function pass(material, output) {
   renderer.setRenderTarget(output); renderer.render(stage, screen);
 }
 
+// ---------- desempenho ----------
+// as sombras só são refeitas quando as bolas ou o taco mexem; com tudo parado, um quadro em cada quatro (pessoas)
+renderer.shadowMap.autoUpdate = false;
+let lastPose = 0, frames = 0;
+function refreshShadows() {
+  let pose = cueStick.visible ? cueStick.position.x * 3 + cueStick.position.z * 7 + cueStick.rotation.y : 0;
+  for (const ball of ballMeshes) pose += ball.visible ? ball.position.x * 11 + ball.position.y * 13 + ball.position.z * 17 : 1;
+  renderer.shadowMap.needsUpdate = pose !== lastPose || frames++ % 4 === 0;
+  lastPose = pose;
+}
+// se o PC não dá conta, a cena é desenhada um pouco menor (menus e textos continuam nítidos)
+let sharp = 1, time = 0, count = 0, calm = 0;
+function adapt(dt) {
+  if (!graphics.auto) return void (sharp = 1);
+  time += dt; count++;
+  if (time < 1) return;
+  const slow = time / count > 1.18 / (graphics.fps || 60);
+  calm = slow ? 0 : calm + 1;
+  if (slow) sharp = Math.max(0.55, sharp - 0.1);
+  else if (calm >= 8) { sharp = Math.min(1, sharp + 0.05); calm = 4; }
+  time = count = 0;
+}
+
 export function render(dt, now, winner = null) {
+  refreshShadows(); adapt(dt);
   animateExtras(dt, now, winner);
   ballMeshes.forEach((ball, i) => {
     const shadow = ballShadows[i], height = ball.position.y - R;
@@ -256,14 +264,6 @@ export function render(dt, now, winner = null) {
   const flicker = Math.sin(now * 0.021) * Math.sin(now * 0.0017) > 0.93 ? 0.35 : 1; // o neon falha de vez em quando
   neon.material.color.setScalar(2.6 * flicker); neonLight.intensity = 2.2 * flicker;
   tvLight.intensity = 0.7 + 0.35 * Math.sin(now * 0.004) * Math.sin(now * 0.013);
-  for (let i = bursts.length - 1; i >= 0; i--) {
-    const p = bursts[i], position = p.points.geometry.attributes.position;
-    p.age += dt;
-    p.velocity.forEach((v, k) => { v[1] -= 1.4 * dt; position.setXYZ(k, position.getX(k) + v[0] * dt, Math.max(0.002, position.getY(k) + v[1] * dt), position.getZ(k) + v[2] * dt); });
-    position.needsUpdate = true;
-    p.points.material.opacity = 1 - p.age / p.life;
-    if (p.age > p.life) { scene.remove(p.points); p.points.geometry.dispose(); p.points.material.dispose(); bursts.splice(i, 1); }
-  }
   if (shake > 0.01) {
     camera.position.x += (Math.random() - 0.5) * 0.012 * shake; camera.position.y += (Math.random() - 0.5) * 0.012 * shake;
     shake *= Math.exp(-dt * 9);
@@ -271,6 +271,7 @@ export function render(dt, now, winner = null) {
 
   if (!graphics.effects) { renderer.setRenderTarget(null); return renderer.render(scene, camera); }
   renderer.getDrawingBufferSize(size);
+  size.multiplyScalar(sharp).round();
   if (full.width !== size.x || full.height !== size.y) {
     full.setSize(size.x, size.y); a.setSize(size.x >> 2, size.y >> 2); b.setSize(size.x >> 2, size.y >> 2);
   }

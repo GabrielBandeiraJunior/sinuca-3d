@@ -4,7 +4,7 @@ import { R, TABLE, NOSE, CUSHIONS, POCKETS } from './shared/physics.js';
 
 const HL = TABLE.L / 2, HW = TABLE.W / 2;
 const chosen = JSON.parse(localStorage.graphics || '{}'); // antialias e placa só mudam ao recarregar
-export const renderer = new THREE.WebGLRenderer({ antialias: chosen.antialias !== 0, powerPreference: chosen.power || 'high-performance' });
+export const renderer = new THREE.WebGLRenderer({ antialias: chosen.antialias !== 0 && chosen.effects === 0 /* com efeitos, a suavização é feita neles */, powerPreference: chosen.power || 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
