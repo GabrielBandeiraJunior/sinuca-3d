@@ -1,9 +1,10 @@
 // Servidor da partida em LAN (Radmin): serve o jogo e é o juiz das tacadas
 import http from 'node:http';
-import { readFile, writeFile, rename, rm } from 'node:fs/promises';
-import { networkInterfaces } from 'node:os';
+import { readFile, writeFile, rename, rm, mkdir } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { networkInterfaces, homedir } from 'node:os';
 import { exec, spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as sea from 'node:sea';
@@ -53,22 +54,26 @@ async function update() {
   checkedAt = 0;
   const version = await latestRelease();
   if (!version) throw new Error('Não encontrei a versão nova no GitHub.');
-  const res = await fetch(`${RELEASES}/download/v${version}/Sinuca.exe`);
+  const res = await fetch(`${RELEASES}/download/v${version}/Sinuca-${version}.exe`);
   if (!res.ok) throw new Error('O download falhou.');
   const data = Buffer.from(await res.arrayBuffer());
   // confere se veio inteiro e se é mesmo um programa
   if (data.length !== Number(res.headers.get('content-length')) || data.toString('latin1', 0, 2) !== 'MZ') throw new Error('O arquivo baixado veio incompleto.');
   const me = process.execPath;
-  await writeFile(me + '.new', data);
-  await rm(me + '.old', { force: true });
-  await rename(me, me + '.old'); // o Windows deixa renomear um .exe em uso
-  try { await rename(me + '.new', me); } catch (e) { await rename(me + '.old', me); throw e; }
+  // o executável novo leva a versão no nome, na mesma pasta; o antigo é apagado por ele ao abrir
+  const next = me.replace(/[^\\/]+$/, `Sinuca-${version}.exe`);
+  if (next === me) throw new Error('Esta já é a versão mais nova.');
+  await writeFile(next + '.new', data);
+  await rm(next, { force: true });
+  await rename(next + '.new', next);
   return () => {
-    spawn(me, [], { detached: true, stdio: 'ignore', env: { ...process.env, SINUCA_UPDATED: '1' } }).unref();
+    spawn(next, [], { detached: true, stdio: 'ignore', env: { ...process.env, SINUCA_UPDATED: '1', SINUCA_OLD: me } }).unref();
     process.exit(0);
   };
 }
 // sobra da atualização anterior
+const old = process.env.SINUCA_OLD;
+if (isExe && old && old !== process.execPath && /[\\/]Sinuca[^\\/]*\.exe$/i.test(old)) setTimeout(() => rm(old, { force: true }).catch(() => {}), 5000);
 if (isExe) setTimeout(() => rm(process.execPath + '.old', { force: true }).catch(() => {}), 5000);
 
 // rádio do bar: um só para a sala inteira
@@ -81,8 +86,56 @@ async function videoTitle(track, changed) {
   if (info?.title) { track.title = String(info.title).slice(0, 150); changed(); }
 }
 
+// ---------- molduras (ficam no PC que hospeda) ----------
+const DATA = path.join(process.env.SINUCA_DATA || path.join(process.env.APPDATA || homedir(), 'Sinuca3D'), 'molduras');
+const MEDIA = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm' };
+let frames = [];
+try { frames = JSON.parse(readFileSync(path.join(DATA, 'lista.json'), 'utf8')); } catch { /* ainda não há molduras */ }
+const saveFrames = () => mkdir(DATA, { recursive: true }).then(() => writeFile(path.join(DATA, 'lista.json'), JSON.stringify(frames)));
+async function body(req, max) {
+  const chunks = []; let size = 0;
+  for await (const chunk of req) { if ((size += chunk.length) > max) return null; chunks.push(chunk); }
+  return Buffer.concat(chunks);
+}
+async function framesRoute(req, res, url) {
+  const reply = (code, data, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' }); res.end(data); };
+  const id = url.match(/^\/(?:frames|media)\/([a-f0-9]{16}\.(jpg|png|gif|webp|mp4|webm))$/);
+  if (req.method === 'GET') {
+    if (url === '/frames') return reply(200, JSON.stringify(frames));
+    const data = id && await readFile(path.join(DATA, id[1])).catch(() => null);
+    return data ? reply(200, data, Object.keys(MEDIA).find(t => MEDIA[t] === id[2])) : reply(404, '{}');
+  }
+  // o cabeçalho próprio impede que outro site aberto no navegador mexa nas molduras
+  if (req.headers['x-sinuca'] !== '1') return reply(403, '{}');
+  if (req.method === 'POST' && url === '/frames') {
+    const ext = MEDIA[req.headers['content-type']];
+    if (!ext) return reply(415, 'Tipo de arquivo não aceito.', 'text/plain; charset=utf-8');
+    if (frames.length >= 24) return reply(409, 'Já há 24 molduras. Remova uma.', 'text/plain; charset=utf-8');
+    const data = await body(req, 20e6);
+    if (!data) return reply(413, 'O arquivo passa de 20 MB.', 'text/plain; charset=utf-8');
+    const name = `${randomBytes(8).toString('hex')}.${ext}`;
+    await mkdir(DATA, { recursive: true }); await writeFile(path.join(DATA, name), data);
+    return reply(200, JSON.stringify({ id: name }));
+  }
+  if (!id) return reply(404, '{}');
+  if (req.method === 'PUT') {
+    let m; try { m = JSON.parse(await body(req, 2000)); } catch { return reply(400, '{}'); }
+    const keys = ['x', 'y', 'z', 'nx', 'ny', 'nz', 'spin', 'w', 'h'];
+    if (!existsSync(path.join(DATA, id[1])) || !keys.every(k => Number.isFinite(m?.[k]) && Math.abs(m[k]) < 1000)) return reply(400, '{}');
+    const item = { id: id[1], ...Object.fromEntries(keys.map(k => [k, m[k]])) };
+    const at = frames.findIndex(f => f.id === id[1]);
+    if (at >= 0) frames[at] = item; else if (frames.length < 24) frames.push(item);
+  } else if (req.method === 'DELETE') {
+    frames = frames.filter(f => f.id !== id[1]);
+    await rm(path.join(DATA, id[1]), { force: true });
+  }
+  await saveFrames();
+  reply(200, '{}');
+}
+
 const server = http.createServer(async (req, res) => {
   const url = req.url.split('?')[0];
+  if (/^\/(frames|media)(\/|$)/.test(url)) return framesRoute(req, res, url).catch(() => { res.writeHead(500); res.end(); });
   if (url === '/alive') {
     const local = isLocal(req); // só a janela deste PC mantém o jogo aberto
     if (local) { viewers++; clearTimeout(idle); }

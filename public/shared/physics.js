@@ -174,9 +174,9 @@ export function step(balls, dt, onHit) {
 
 // Tacada. angle: direção no plano; power: velocidade do taco (m/s); side/top: ponto de contato (-0.5..0.5);
 // elev: inclinação do taco (graus).
-export function strike(cue, { angle, power, side = 0, top = 0, elev = 0 }) {
+export function strike(cue, { angle, power, side = 0, top = 0, elev = 0, chalk = true }) {
   const off = Math.hypot(side, top);
-  const miscue = off > 0.52;
+  const miscue = off > (chalk ? 0.52 : 0.35); // sem giz o taco escorrega bem mais cedo
   if (miscue) { power *= 0.3; side *= 0.3; top *= 0.3; }
   const phi = elev * Math.PI / 180;
   const a = angle - side * 0.08; // desvio da branca ao bater de lado ("squirt")
@@ -192,6 +192,7 @@ export function strike(cue, { angle, power, side = 0, top = 0, elev = 0 }) {
   cue.wx = (r[1] * j[2] - r[2] * j[1]) / I;
   cue.wy = (r[2] * j[0] - r[0] * j[2]) / I;
   cue.wz = (r[0] * j[1] - r[1] * j[0]) / I;
+  if (!chalk) { cue.wx *= 0.7; cue.wy *= 0.7; cue.wz *= 0.7; } // e pega menos efeito
   if (cue.vy < 0) slateBounce(cue);
   return { miscue };
 }

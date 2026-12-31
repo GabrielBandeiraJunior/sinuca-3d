@@ -33,7 +33,7 @@ npm run release -- 1.2.0
 
 ## Bar e rádio
 
-A mesa fica num boteco, com uma mesinha e um rádio ao lado. Clique com o **botão direito no rádio** (ou no botão **📻 Rádio**) para montar a fila de músicas com links do YouTube ou links diretos de áudio (.mp3). O som vem do rádio: fica mais baixo quando a câmera se afasta. Em links .mp3 ele também ganha timbre de rádio, lado (esquerda/direita) e eco do salão; no YouTube o navegador só permite mudar o volume. Na rede, a fila é da sala: qualquer jogador adiciona, muda a ordem, toca, pausa e ajusta o volume. Em **⚙ Ajustes** há um volume do rádio só para o seu computador. Precisa de internet. Spotify não é aceito.
+A mesa fica num boteco, com uma mesinha e um rádio ao lado. Clique com o **botão direito no rádio** (ou no botão **📻 Rádio**) para montar a fila de músicas com links do YouTube ou links diretos de áudio (.mp3). O som vem do rádio: fica mais baixo quando a câmera se afasta. Há chiado de estação e de sintonia junto. Em links .mp3 a música também ganha timbre de rádio velho (mono, sem graves, alto-falante saturado), lado (esquerda/direita) e eco do salão; no YouTube o navegador só permite mudar o volume. Na rede, a fila é da sala: qualquer jogador adiciona, muda a ordem, toca, pausa e ajusta o volume. Em **⚙ Ajustes** há um volume do rádio só para o seu computador. Precisa de internet. Spotify não é aceito.
 
 ## Salas, personagens e configurações
 
@@ -42,7 +42,8 @@ A mesa fica num boteco, com uma mesinha e um rádio ao lado. Clique com o **bot�
 - **Tontura:** depois de 6 cervejas, 3 cachaças ou 4 caipirinhas (misturando, somam), a vista começa a balançar e o andar entorta. Passa com o tempo.
 - **Menu de mesas:** seu nome no topo, busca pelo nome, ordenação por criação ou quantidade de pessoas, filtro com/sem bot. Cada mesa mostra quantas pessoas há, o jogo e o modo. O rádio só toca para quem está numa mesa.
 - **Mesa em rede:** senha opcional, conversa e reações (tecla T), fila de próximos (quem perde dá a vez) e torneio mata-mata.
-- **Giz:** botão direito no giz (na borda da mesa) põe na mão; **G** passa na ponta do taco, que fica azul por 4 tacadas.
+- **Giz:** botão direito no giz (na borda da mesa) põe na mão; **G** passa na ponta do taco, que fica azul por 4 tacadas. Sem giz o taco espirra mais fácil e pega menos efeito. Dá para arrastar o giz, e o taco não o atravessa.
+- **Molduras:** botão Moldura põe foto, GIF ou vídeo nas paredes, móveis ou chão (botão direito para mover ou remover). Todos no mesmo servidor veem.
 - **Personagem:** pele, camisa, cabelo e penteado em Configurações. Mesas de bot e treino podem ser assistidas.
 - **PCs modestos:** em vídeo integrado o jogo começa mais leve e reduz a resolução da cena sozinho quando precisa.
 - **Efeitos visuais:** brilho das luzes, cor de boteco, sombras de contato, relevo, neon, chuva na porta, tremor nas tacadas fortes, rastro das bolas, anel na caçapa, confete na vitória, facho de luz, poeira no ar, mariposas e ventilador de teto. Dá para desligar em Configurações.

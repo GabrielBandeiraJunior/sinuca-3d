@@ -3,13 +3,14 @@ import { label } from './icons.js';
 import * as THREE from 'three';
 import { renderer, scene, camera, cueStick, setCue, syncBalls, lamp, updateFalls } from './scene.js';
 import { R, step, isMoving } from './shared/physics.js';
-import { initSound, play, rolling } from './sound.js';
+import { initSound, play, rolling, setListener } from './sound.js';
 import { prefs } from './settings.js';
 import { newState, place, beginShot, endShot, cloneState, minElevation } from './shared/game.js';
 import { radio } from './bar.js';
 import { openRadio, closeRadio, setRadioRoom, radioError, enterMatch, leaveMatch, show as showRadio } from './radio-ui.js';
 import * as people from './people.js';
-import { chalk, hold, overChalk, chalked, usedTip } from './chalk.js';
+import { chalk, hold, overChalk, chalked, usedTip, dragChalk, overCube } from './chalk.js';
+import { aimRay } from './frames.js';
 import { initSocial, socialRoom, chatMessage, tableInfo } from './social.js';
 import { graphics, applyGraphics } from './graphics.js';
 import * as effects from './effects.js';
@@ -129,7 +130,7 @@ function replay() {
   state = cloneState(lastShot.before);
   anim = { rec: beginShot(state, lastShot.shot), acc: 0 };
   syncBalls(state.balls);
-  play('cue', lastShot.shot.power * 1.3, state.balls[0].x);
+  play('cue', lastShot.shot.power * 1.3, state.balls[0].x, state.balls[0].z);
   banner('Replay', true); buttons();
 }
 function endReplay() {
@@ -168,7 +169,7 @@ function startShot(shot, from, after) {
   anim = { rec, after, acc: 0, strike: 0 };
   syncBalls(state.balls);
   if (beacon?.readyState === 1 && !replaying) tell2({ type: 'mirror', state: lastShot.before, shot });
-  play(Math.hypot(shot.side, shot.top) > 0.52 ? 'miscue' : 'cue', shot.power * 1.3, state.balls[0].x);
+  play(Math.hypot(shot.side, shot.top) > 0.52 ? 'miscue' : 'cue', shot.power * 1.3, state.balls[0].x, state.balls[0].z);
   effects.impact('cue', shot.power, state.balls[0].x, state.balls[0].z);
   pull = 0; remoteAim = botAim = null;
   side = top = 0; setElev(0); moveDot();
@@ -280,7 +281,8 @@ const sameShot = next => !!anim?.after && next.turn === anim.after.turn
   && next.balls.every((b, i) => b.in === anim.after.balls[i].in && Math.abs(b.x - anim.after.balls[i].x) < 1e-6 && Math.abs(b.z - anim.after.balls[i].z) < 1e-6);
 
 function shoot(power) {
-  const shot = { angle: yaw, power, side, top, elev };
+  const shot = { angle: yaw, power, side, top, elev: overCube(state.balls[0], yaw, elev), chalk: chalk.shots > 0 };
+  usedTip();
   if (mode === 'lan') { tell({ type: 'shot', shot }); pull = 0; }
   else startShot(shot);
 }
@@ -391,6 +393,7 @@ canvas.oncontextmenu = e => e.preventDefault();
 canvas.onpointerdown = e => {
   canvas.setPointerCapture(e.pointerId);
   drag = { button: e.button, x: e.clientX, y: e.clientY, moved: 0 };
+  if (e.button === 0 && mode && !anim && !chalk.held && overChalk(aimRay(e))) drag.button = -2; // arrastando o giz
   if (mode === 'treino' && e.ctrlKey && !anim) {
     const p = tablePoint(e);
     moving = p && state.balls.find(b => b.in && Math.hypot(b.x - p.x, b.z - p.z) < 2 * R);
@@ -399,6 +402,7 @@ canvas.onpointerdown = e => {
 };
 canvas.onpointermove = e => {
   if (!drag) return;
+  if (drag.button === -2) return dragChalk(e);
   if (drag.button === -1) { const p = moving && tablePoint(e); if (p) moveBall(moving, p); return; }
   drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
   if (walk.on) {
@@ -430,7 +434,6 @@ canvas.onpointerup = e => {
   if (drag?.button === 2 && drag.moved < 6 && overRadio(e)) openRadio(e.clientX, e.clientY);
   else if (drag?.button === 2 && drag.moved < 6 && mode && !chalking && overChalk(ray)) hold(!chalk.held); // overRadio já mirou o raio
   if (drag?.button === 0 && canAct()) {
-    if (pull > 0.03) usedTip();
     if (pull > 0.03) shoot(0.15 + Math.pow(pull, 1.5) * (MAX_POWER - 0.15));
     else if (drag.moved < 6 && state.inHand) {
       const p = tablePoint(e);
@@ -497,7 +500,7 @@ function frame(now) {
     anim.acc += dt; anim.strike += dt;
     let n = 0;
     while (anim.acc >= DT && isMoving(state.balls)) {
-      step(state.balls, DT, (type, v, a, b) => { anim.rec.hit(type, v, a, b); effects.impact(type, v, a.x, a.z); if (!replaying && (type === 'pocket' || type === 'off')) panels(); if (v > 0.05) play(type, v, a.x); });
+      step(state.balls, DT, (type, v, a, b) => { anim.rec.hit(type, v, a, b); effects.impact(type, v, a.x, a.z); if (!replaying && (type === 'pocket' || type === 'off')) panels(); if (v > 0.05) play(type, v, a.x, a.z); });
       anim.acc -= DT;
       if (++n % 8 === 0) syncBalls(state.balls, DT * 8);
     }
@@ -505,7 +508,7 @@ function frame(now) {
     // quique no pano e ruído das bolas rolando
     let sum = 0;
     for (const b of state.balls) {
-      if (b.in && anim.vy?.[b.n] < -0.25 && b.vy >= 0) play('slate', -anim.vy[b.n] * 2.5, b.x);
+      if (b.in && anim.vy?.[b.n] < -0.25 && b.vy >= 0) play('slate', -anim.vy[b.n] * 2.5, b.x, b.z);
       (anim.vy ??= [])[b.n] = b.vy;
       if (b.in && b.y <= R + 1e-4) sum += Math.hypot(b.vx, b.vz);
     }
@@ -524,7 +527,9 @@ function frame(now) {
 
   const cue = state.balls[0];
   // o taco sobe sozinho para não atravessar bolas e tabelas
-  const clear = (a, e, s = 0, t = 0) => mode && !anim && cue.in ? Math.max(e, minElevation(state.balls, a, s, t)) : e;
+  const clear = (a, e, s = 0, t = 0) => mode && !anim && cue.in ? overCube(cue, a, Math.max(e, minElevation(state.balls, a, s, t))) : e;
+  const tipText = chalk.shots ? `Giz na ponta: ${chalk.shots} tacada(s)` : 'Sem giz: espirra mais fácil';
+  if ($('chalkTxt').textContent !== tipText) $('chalkTxt').textContent = tipText;
   const shownElev = clear(yaw, elev, side, top);
   $('elevTxt').textContent = Math.round(shownElev) + '°' + (shownElev > elev + 6 ? ' (taco apoiado por cima)' : '');
   cueStick.visible = !(topView && canAct()) && !(walk.on && myTurn()) && !!mode && !anim && state.winner === null && cue.in;
@@ -603,6 +608,15 @@ function frame(now) {
 
 applyGraphics();
 camera.position.set(-2, 1.4, 1.2);
+
+// o som da mesa vem do lugar da batida: lado em que aparece na tela e distância até a câmera
+const ear = new THREE.Vector3();
+setListener((x, z) => {
+  camera.updateMatrixWorld();
+  ear.set(x, 0, z).applyMatrix4(camera.matrixWorldInverse);
+  const distance = ear.length();
+  return { side: Math.max(-0.8, Math.min(0.8, ear.x / (distance || 1))), near: Math.max(0.25, Math.min(1, 2.2 / (0.6 + distance))) };
+});
 syncBalls(state.balls); hud();
 requestAnimationFrame(frame);
 window.__dbg = () => ({ mode, state, anim: !!anim, yaw });

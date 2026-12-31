@@ -1,15 +1,16 @@
 // Sons das pessoas (passos, bebida, cigarro): gravações em sounds/people; sem elas, sons gerados na hora
 import { camera } from './scene.js';
-import { volume } from './sound.js';
+import { volume, audio } from './sound.js';
 
 let ctx = null, noise = null;
 function ready() {
   if (!ctx) {
-    ctx = new AudioContext();
+    if (!audio().ctx) return false; // o som liga no primeiro clique
+    ctx = audio().ctx;
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     noise.getChannelData(0).forEach((_, i, d) => { d[i] = Math.random() * 2 - 1; });
-    addEventListener('pointerdown', () => ctx.resume());
     addEventListener('keydown', () => ctx.resume());
+    addEventListener('pointerdown', () => ctx.resume());
     load();
   }
   return ctx.state === 'running';
@@ -112,6 +113,6 @@ export function foley(name, x, y, z) {
   const distance = Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z);
   const out = ctx.createGain();
   out.gain.value = volume.master * (volume.people ?? 1) * Math.min(1, 1.6 / (0.6 + distance));
-  out.connect(ctx.destination);
+  out.connect(audio().bus); // mesmo eco do salão que as bolas
   if (!(name in LEVEL && playTake(out, name, LEVEL[name]))) sounds[name](out);
 }

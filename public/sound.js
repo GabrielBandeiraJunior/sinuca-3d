@@ -62,11 +62,32 @@ export function synth(name, sr) {
 export const SOUNDS = Object.keys(RECIPES);
 
 const LOUD = { ball: 0.9, cue: 0.8, miscue: 0.6, cushion: 0.65, pocket: 0.9, slate: 0.5, off: 0.8 };
-let ctx = null, bus = null, roll = null, buffers = {}, samples = {};
+let ctx = null, bus = null, roll = null, rollTone = null, buffers = {}, samples = {};
 const lastPlay = {};
 const GROUP = { miscue: 'cue', slate: 'other', off: 'other' };
 export const volume = { master: 1, cue: 1, ball: 1, cushion: 1, pocket: 1, roll: 1, other: 1, people: 1 };
 const gainOf = type => volume.master * volume[GROUP[type] || type];
+
+// de onde se ouve: o jogo informa o lado e a distância (em relação à câmera) de cada ponto da mesa
+let locate = null;
+export const setListener = fn => { locate = fn; };
+// contexto e entrada da mixagem, para os outros sons soarem no mesmo salão
+export const audio = () => ({ ctx, bus });
+
+// eco de um bar pequeno: primeiras reflexões nas paredes e uma cauda curta que vai perdendo agudos
+function barImpulse() {
+  const sr = ctx.sampleRate, b = ctx.createBuffer(2, Math.floor(sr * 0.7), sr);
+  for (let c = 0; c < 2; c++) {
+    const d = b.getChannelData(c);
+    for (let i = Math.floor(sr * 0.012), s = 0; i < d.length; i++) {
+      const t = i / sr, k = 0.15 + 0.7 * Math.exp(-t / 0.12);
+      s += k * (Math.random() * 2 - 1 - s);
+      d[i] = s * Math.exp(-t / 0.09);
+    }
+    [7, 11, 17, 23, 31].forEach((ms, i) => { d[Math.floor(sr * (ms + c * 1.3) / 1000)] += (i % 2 ? -1 : 1) * 2.2 * 0.75 ** i; });
+  }
+  return b;
+}
 
 // carrega uma gravação, corta o silêncio do começo e iguala o volume
 async function load(name) {
@@ -87,8 +108,13 @@ async function load(name) {
 export function initSound() {
   if (ctx) return ctx.resume();
   ctx = new AudioContext();
-  bus = ctx.createDynamicsCompressor(); // segura o volume na saída, com muitas batidas juntas
-  bus.connect(ctx.destination);
+  // o compressor só age nos picos (estouro), para a diferença entre tacada fraca e forte continuar
+  const limit = ctx.createDynamicsCompressor(), room = ctx.createConvolver(), wet = ctx.createGain(), master = ctx.createGain();
+  Object.assign(limit.threshold, { value: -10 }); limit.knee.value = 8; limit.ratio.value = 5; limit.attack.value = 0.002; limit.release.value = 0.15;
+  bus = ctx.createGain();
+  room.buffer = barImpulse(); wet.gain.value = 0.2; master.gain.value = 1.3;
+  bus.connect(limit); bus.connect(room).connect(wet).connect(limit);
+  limit.connect(master).connect(ctx.destination);
   for (const n of SOUNDS) {
     const data = synth(n, ctx.sampleRate), b = ctx.createBuffer(1, data.length, ctx.sampleRate);
     b.copyToChannel(data, 0); buffers[n] = b;
@@ -100,36 +126,40 @@ export function initSound() {
   const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = noise.getChannelData(0);
   for (let i = 0, s = 0; i < d.length; i++) { s += 0.04 * (Math.random() * 2 - 1 - s); d[i] = s * 3; }
   const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter();
-  src.buffer = noise; src.loop = true; filter.type = 'lowpass'; filter.frequency.value = 500;
+  src.buffer = noise; src.loop = true; filter.type = 'lowpass'; filter.frequency.value = 400; rollTone = filter;
   roll = ctx.createGain(); roll.gain.value = 0;
   src.connect(filter).connect(roll).connect(bus); src.start();
 }
 
-// speed em m/s; x = posição na mesa, para o lado do som
-export function play(type, speed, x = 0) {
+// speed em m/s; x, z = onde na mesa, para o lado e a distância do som
+export function play(type, speed, x = 0, z = 0) {
   if (!ctx || !buffers[type]) return;
   const now = ctx.currentTime;
   if (now - (lastPlay[type] ?? -1) < 0.008) return;
   lastPlay[type] = now;
   const force = type === 'pocket' || type === 'off' ? 1 : Math.min(1, (speed / 4) ** 0.8);
-  const side = Math.max(-0.6, Math.min(0.6, x / 1.4));
+  const at = locate?.(x, z) ?? { side: Math.max(-0.6, Math.min(0.6, x / 1.4)), near: 1 };
+  // batida fraca soa mais abafada que a forte, não só mais baixa
+  const bright = type === 'pocket' || type === 'off' ? 12000 : 1800 + 16000 * force ** 1.3;
   const list = samples[type];
   const buffer = list ? list[Math.random() * list.length | 0] : buffers[type];
   // nunca dois iguais
-  emit(buffer, LOUD[type] * force * gainOf(type), side, 0.97 + Math.random() * 0.06);
-  if (type === 'pocket' && samples.inside) emit(samples.inside[0], 0.3 * gainOf(type), side, 1, 0.25, 1.8);
+  emit(buffer, LOUD[type] * force * at.near * gainOf(type), at.side, 0.97 + Math.random() * 0.06, bright);
+  if (type === 'pocket' && samples.inside) emit(samples.inside[0], 0.3 * at.near * gainOf(type), at.side, 1, 5000, 0.25, 1.8);
 }
 
 // toca um buffer; delay e dur em segundos (dur corta com esmaecimento)
-function emit(buffer, volume, side, rate, delay = 0, dur = 0) {
+function emit(buffer, volume, side, rate, bright, delay = 0, dur = 0) {
+  const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = Math.min(bright, ctx.sampleRate / 2); tone.Q.value = 0.5;
   const src = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner(), t = ctx.currentTime + delay;
   src.buffer = buffer; src.playbackRate.value = rate; pan.pan.value = side;
   gain.gain.setValueAtTime(volume, t);
   if (dur) { gain.gain.setValueAtTime(volume, t + dur * 0.6); gain.gain.linearRampToValueAtTime(0, t + dur); }
-  src.connect(gain).connect(pan).connect(bus); src.start(t);
+  src.connect(tone).connect(gain).connect(pan).connect(bus); src.start(t);
   if (dur) src.stop(t + dur);
 }
 
 export function rolling(totalSpeed) {
+  if (rollTone) rollTone.frequency.setTargetAtTime(Math.min(900, 220 + totalSpeed * 90), ctx.currentTime, 0.08); // mais rápida, mais chiada
   if (roll) roll.gain.setTargetAtTime(Math.min(0.14, totalSpeed * 0.022) * volume.master * volume.roll, ctx.currentTime, 0.05);
 }

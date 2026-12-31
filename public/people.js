@@ -120,6 +120,7 @@ function makePerson(name, id) {
   part(cigarette, new THREE.CylinderGeometry(0.0067, 0.0067, 0.022, 8), flat(0xc98a3c), 0, 0, -0.03).rotation.x = Math.PI / 2;
   const ember = part(cigarette, new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff6a1a }), 0, 0, 0.062);
   cigarette.visible = false;
+  root.userData.skip = true; /* ninguém pendura moldura em gente */
   if (name) root.add(nameTag(name));
   scene.add(root);
   return { paint: { skin, shirt, hair, cap, brim }, root, body, chest, head, face, legs, arms, cigarette, ember, drinks: [null, 1, 2, 3].map(k => {

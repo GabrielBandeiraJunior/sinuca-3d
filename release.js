@@ -16,4 +16,4 @@ run('npm run exe');
 if (out('git status --porcelain')) run(`git commit -am "Versão ${version}"`);
 run(`git tag -a v${version} -m "Versão ${version}"`);
 run('git push --follow-tags');
-execFileSync('gh', ['release', 'create', `v${version}`, 'dist/Sinuca.exe', '--title', `Sinuca 3D ${version}`, '--generate-notes'], { stdio: 'inherit' });
+execFileSync('gh', ['release', 'create', `v${version}`, `dist/Sinuca-${version}.exe`, 'dist/Sinuca.exe' /* nome antigo: as versões até a 1.10.0 se atualizam por ele */, '--title', `Sinuca 3D ${version}`, '--generate-notes'], { stdio: 'inherit' });

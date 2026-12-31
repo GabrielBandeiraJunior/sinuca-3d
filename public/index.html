@@ -112,6 +112,11 @@
   #say { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 8px; border: 1px solid #456; background: #10151a; color: #eee; }
   #toast { position: fixed; left: 50%; bottom: 62px; transform: translateX(-50%); max-width: 60vw; padding: 5px 12px; border-radius: 8px; background: rgba(10, 12, 16, .7); font-size: 13px; pointer-events: none; z-index: 4; }
   #toast:empty { display: none; }
+  #framebtn, #chalkTxt { display: none; }
+  .inmatch #framebtn { display: inline-block; }
+  .inmatch #chalkTxt { display: block; position: fixed; left: 50%; transform: translateX(-50%); top: 76px; font-size: 12px; color: #9cf; pointer-events: none; }
+  #framehelp { position: fixed; left: 50%; top: 150px; transform: translateX(-50%); padding: 6px 12px; border-radius: 8px; background: rgba(10, 12, 16, .8); font-size: 13px; z-index: 4; pointer-events: none; }
+  #framehelp:empty { display: none; }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
@@ -123,6 +128,7 @@
   <button id="undo" hidden><img class="ic" src="icons/undo.svg" alt="">Desfazer (Z)</button>
   <button id="rack" hidden>Arrumar as bolas</button>
   <button id="chatbtn" hidden>Conversa (T)</button>
+  <button id="framebtn">Moldura</button>
   <button id="radiobtn"><img class="ic" src="icons/radio.svg" alt="">Rádio</button>
 </div>
 <div id="settings" class="box"></div>
@@ -138,6 +144,9 @@
 <div id="yt"><div id="ytplayer"></div></div>
 <div id="banner"></div>
 <div id="toast"></div>
+<div id="framehelp"></div>
+<div id="chalkTxt"></div>
+<input id="framefile" type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm" hidden>
 <div id="chat" class="box" hidden>
   <div id="line"></div><button id="linebtn" type="button">Entrar / sair da fila</button><button id="cupbtn" type="button">Começar torneio</button>
   <div id="chatlog"></div>

@@ -34,4 +34,6 @@ writeFileSync(exe, Buffer.from(pe.generate()));
 const bin = readFileSync(exe);
 bin.writeUInt16LE(2, bin.readUInt32LE(0x3c) + 24 + 68);
 writeFileSync(exe, bin);
-console.log(`Pronto: ${exe} (${(statSync(exe).size / 1e6).toFixed(0)} MB)`);
+const named = `dist/Sinuca-${JSON.parse(readFileSync('package.json')).version}.exe`; // nome com a versão
+copyFileSync(exe, named);
+console.log(`Pronto: ${named} (${(statSync(exe).size / 1e6).toFixed(0)} MB)`);

@@ -8,7 +8,7 @@ import { radio, radioLight } from './bar.js';
 
 const $ = id => document.getElementById(id);
 const panel = $('radio'), list = $('queue'), note = $('radionote');
-let state = null, receivedAt = 0, inMatch = false, loaded = null, audio = null, fx = null, yt = null, ytReady = null, ytVid = null;
+let state = null, receivedAt = 0, inMatch = false, loaded = null, audio = null, filtered = false, yt = null, ytReady = null, ytVid = null;
 
 // sozinho, o rádio é o do servidor local; numa sala, é o da sala
 let roomSend = null, localState = null;
@@ -23,7 +23,8 @@ export function setRadioRoom(sendToRoom) {
 export function enterMatch() { inMatch = true; apply(); }
 export function leaveMatch() {
   inMatch = false;
-  audio?.pause(); audio = fx = loaded = null;
+  audio?.pause(); audio = loaded = null;
+  box?.air.gain.setValueAtTime(0, ctx.currentTime);
   yt?.stopVideo(); ytVid = null;
   radioLight(false);
 }
@@ -82,47 +83,88 @@ function place() {
   return { near: Math.max(0.3, Math.min(1, 1.8 / (0.8 + distance))), pan: Math.max(-1, Math.min(1, spot.x / (distance || 1))) * 0.8, distance };
 }
 
-// caixinha de rádio (corta graves e agudos) e o eco do salão; só dá para filtrar arquivo de áudio
-let ctx = null;
-function radioSound(element) {
-  ctx ??= new AudioContext();
+// caixinha de rádio velho: mono, sem graves nem agudos, caixa de plástico, alto-falante saturando, chiado e o eco do salão.
+// A música só passa por aqui se for arquivo de áudio; no YouTube o navegador não entrega o som, então vai só o chiado junto.
+let ctx = null, box = null;
+function speaker() {
+  if (box) return box;
+  ctx = new AudioContext();
   const node = (type, options) => Object.assign(ctx[type](), options);
-  const source = ctx.createMediaElementSource(element);
-  const low = node('createBiquadFilter', { type: 'highpass' }), high = node('createBiquadFilter', { type: 'lowpass' }), mid = node('createBiquadFilter', { type: 'peaking' });
-  low.frequency.value = 280; high.frequency.value = 3800; mid.frequency.value = 1400; mid.gain.value = 5;
+  const filter = (type, frequency, Q = 0.7, gain = 0) => {
+    const f = node('createBiquadFilter', { type });
+    f.frequency.value = frequency; f.Q.value = Q; f.gain.value = gain;
+    return f;
+  };
+  const chain = (...nodes) => nodes.reduce((from, to) => (from.connect(to), to));
+
+  const input = node('createGain', { channelCount: 1, channelCountMode: 'explicit' }); // um alto-falante só
+  const drive = node('createWaveShaper', { curve: Float32Array.from({ length: 1024 }, (_, i) => Math.tanh(2.2 * (i / 511.5 - 1)) / Math.tanh(2.2)), oversample: '4x' });
+  const squash = ctx.createDynamicsCompressor();
+  squash.threshold.value = -22; squash.ratio.value = 6;
+  const flutter = node('createDelay', {}), lfo = ctx.createOscillator(), depth = ctx.createGain(); // leve tremida no tom
+  flutter.delayTime.value = 0.005; lfo.frequency.value = 4.3; depth.gain.value = 0.00018;
+  lfo.connect(depth).connect(flutter.delayTime); lfo.start();
+
   const pan = ctx.createStereoPanner(), out = ctx.createGain(), dry = ctx.createGain(), wet = ctx.createGain(), room = ctx.createConvolver();
   const impulse = ctx.createBuffer(2, ctx.sampleRate * 0.9, ctx.sampleRate);
   for (let c = 0; c < 2; c++) impulse.getChannelData(c).forEach((_, i, d) => { d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3; });
   room.buffer = impulse;
-  source.connect(low).connect(high).connect(mid);
-  mid.connect(dry).connect(pan);
-  mid.connect(room).connect(wet).connect(pan);
+
+  const voice = ctx.createGain();
+  chain(input, filter('highpass', 330), filter('highpass', 330), filter('peaking', 620, 2.5, 5), filter('peaking', 1800, 1.2, 6),
+    drive, squash, filter('lowpass', 3600), filter('lowpass', 3600), flutter, voice);
+  voice.connect(dry).connect(pan);
+  voice.connect(room).connect(wet).connect(pan);
   pan.connect(out).connect(ctx.destination);
-  return { pan, out, dry, wet };
+
+  // chiado de estação com estalinhos
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+  noise.getChannelData(0).forEach((_, i, d) => {
+    d[i] += (Math.random() * 2 - 1) * 0.12;
+    if (Math.random() < 0.00012) for (let k = 0, a = Math.random(); k < 90 && i + k < d.length; k++) d[i + k] += a * (Math.random() * 2 - 1) * (1 - k / 90);
+  });
+  const hiss = node('createBufferSource', { buffer: noise, loop: true }), air = ctx.createGain();
+  air.gain.value = 0;
+  chain(hiss, filter('highpass', 900), filter('lowpass', 4500), air, pan);
+  hiss.start();
+
+  return box = { input, pan, out, dry, wet, air, noise };
+}
+
+// chiado de sintonia quando troca de música
+function tune() {
+  const { noise, pan } = speaker(), t = ctx.currentTime;
+  const source = ctx.createBufferSource(), band = ctx.createBiquadFilter(), whistle = ctx.createOscillator(), a = ctx.createGain(), b = ctx.createGain();
+  source.buffer = noise; band.type = 'bandpass'; band.Q.value = 2;
+  band.frequency.setValueAtTime(600, t); band.frequency.exponentialRampToValueAtTime(3200, t + 0.3); band.frequency.exponentialRampToValueAtTime(1100, t + 0.6);
+  whistle.frequency.setValueAtTime(2600, t); whistle.frequency.exponentialRampToValueAtTime(500, t + 0.45);
+  for (const [gain, level] of [[a, 0.9], [b, 0.025]]) { gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(level, t + 0.05); gain.gain.linearRampToValueAtTime(0, t + 0.6); }
+  source.connect(band).connect(a).connect(pan); whistle.connect(b).connect(pan);
+  source.start(t, Math.random() * 3, 0.65); whistle.start(t); whistle.stop(t + 0.65);
 }
 
 function mix() {
-  if (!state || !loaded) return;
-  const level = Math.min(1, state.volume * (volume.music ?? 1)), { near, pan, distance } = place();
+  if (!state || !loaded || !box) return;
+  const level = Math.min(1, state.volume * (volume.master ?? 1) * (volume.music ?? 1)), { near, pan, distance } = place(), t = ctx.currentTime;
+  box.out.gain.setTargetAtTime(level * near, t, 0.1);
+  box.pan.pan.setTargetAtTime(pan, t, 0.1);
+  box.wet.gain.setTargetAtTime(Math.min(0.7, 0.15 + distance * 0.09), t, 0.1); // longe, ouve-se mais o salão
+  box.air.gain.setTargetAtTime(state.playing ? 0.16 : 0, t, 0.08);
   if (loaded.kind === 'yt') yt?.setVolume?.(level * near * 100);
-  else if (fx) {
-    const t = ctx.currentTime;
-    fx.out.gain.setTargetAtTime(level * near, t, 0.1);
-    fx.pan.pan.setTargetAtTime(pan, t, 0.1);
-    fx.wet.gain.setTargetAtTime(Math.min(0.7, 0.15 + distance * 0.09), t, 0.1); // longe, ouve-se mais o salão
-  } else if (audio) audio.volume = level * near;
+  else if (audio && !filtered) audio.volume = level * near;
 }
 
-function openAudio(url, filtered) {
+function openAudio(url, filter) {
   audio = new Audio();
-  if (filtered) audio.crossOrigin = 'anonymous';
+  filtered = filter;
+  if (filter) audio.crossOrigin = 'anonymous';
   audio.src = url;
-  fx = filtered ? radioSound(audio) : null;
+  if (filter) ctx.createMediaElementSource(audio).connect(speaker().input);
   const element = audio;
   element.onended = () => element === audio && loaded && ended(loaded.id);
   element.onerror = () => {
     if (element !== audio || !loaded) return;
-    if (filtered) { openAudio(url, false); apply(); } // o site não libera o filtro: toca sem ele
+    if (filter) { openAudio(url, false); apply(); } // o site não libera o filtro: toca sem ele
     else { note.textContent = 'Não consegui tocar esse link; pulei.'; ended(loaded.id); }
   };
 }
@@ -151,8 +193,10 @@ async function apply() {
   const track = current();
   if (track?.id !== loaded?.id) {
     loaded = track ?? null;
-    audio?.pause(); audio = fx = null;
+    audio?.pause(); audio = null;
     yt?.stopVideo(); ytVid = null;
+    if (track) { speaker(); if (state.playing) tune(); }
+    else box?.air.gain.setValueAtTime(0, ctx.currentTime);
     if (track?.kind === 'audio') openAudio(track.url, true);
   }
   radioLight(!!track && state.playing);
