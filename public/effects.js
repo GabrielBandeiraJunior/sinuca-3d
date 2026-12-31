@@ -76,6 +76,7 @@ for (const [map, z, opacity] of [[far, 3.946, 0.45], [drops, 3.943, 0.9]]) {
 const bursts = [];
 let shake = 0;
 function burst(x, y, z, color, count, speed, size) {
+  count = Math.round(count); // quantidade quebrada estourava o vetor e parava o jogo
   const positions = new Float32Array(count * 3), velocity = [];
   for (let i = 0; i < count; i++) {
     positions.set([x, y, z], i * 3);

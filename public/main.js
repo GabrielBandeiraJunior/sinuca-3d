@@ -412,7 +412,8 @@ addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 const target = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3();
 let last = performance.now(), sent = 0;
 function frame(now) {
-  if (graphics.fps && now - last < 1000 / graphics.fps - 2) return requestAnimationFrame(frame);
+  requestAnimationFrame(frame); // pedido já no começo: um erro num quadro não congela o jogo
+  if (graphics.fps && now - last < 1000 / graphics.fps - 2) return;
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const fine = (keys.has('shift') ? 0.02 : 0.12) * dt * prefs.aim;
   if (walk.on) people.move(dt, keys, freeYaw);
@@ -512,7 +513,6 @@ function frame(now) {
   lamp.visible = camera.position.y < 1.4; // some quando a câmera passa da altura dela; as luzes continuam
   updateFalls(dt);
   effects.render(dt, now, state.winner);
-  requestAnimationFrame(frame);
 }
 
 applyGraphics();
