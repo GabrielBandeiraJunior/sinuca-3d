@@ -16,7 +16,11 @@ const panel = document.getElementById('settings');
 const make = (tag, props) => Object.assign(document.createElement(tag), props);
 // abas: cada uma é uma página do painel
 const bar = make('div', { id: 'tabs' });
-panel.append(bar);
+const head = make('header'), title = make('div'), close = make('button', { type: 'button', title: 'Fechar' });
+close.append(make('img', { src: 'icons/close.svg', className: 'ic solo', alt: 'Fechar' }));
+title.append(make('h2', { textContent: 'Configurações' }), close);
+head.append(title, bar);
+panel.append(head);
 const tabs = ['Som', 'Gráficos', 'Controles', 'Personagem', 'Novidades'].map((name, i) => {
   const page = make('div', { hidden: i > 0 }), button = make('button', { type: 'button', textContent: name, className: i ? '' : 'on' });
   button.onclick = () => { for (const t of tabs) { t.page.hidden = t.page !== page; t.button.className = t.page === page ? 'on' : ''; } };
@@ -30,9 +34,9 @@ const muted = JSON.parse(localStorage.muted || '{}');
 for (const [label, obj, key, min = 0, max = 1.5] of sliders) {
   const sound = obj === volume;
   if (Number.isFinite(saved[key])) obj[key] = saved[key];
-  let level = obj[key];
+  let level = obj[key] ?? 1;
   const row = make('label'), input = make('input', { type: 'range', min, max, step: 0.05, value: level });
-  const apply = () => { obj[key] = muted[key] ? 0 : level; };
+  const apply = () => { obj[key] = muted[key] ? 0 : level; input.style.setProperty('--p', (level - min) / (max - min) * 100 + '%'); };
   input.oninput = () => { level = saved[key] = +input.value; apply(); localStorage.prefs = JSON.stringify(saved); };
   row.append(make('span', { textContent: label }), input);
   if (sound) { // caixinha de mudo: guarda o volume para quando voltar
@@ -125,7 +129,16 @@ for (const key of Object.keys(names)) {
 }
 setLook(look);
 
-const toggle = () => { panel.style.display = panel.style.display === 'block' ? 'none' : 'block'; };
+const back = make('div', { id: 'settingsback', hidden: true });
+document.body.append(back);
+const open = on => { panel.style.display = on ? 'block' : 'none'; back.hidden = !on; };
+const toggle = () => open(panel.style.display !== 'block');
+close.onclick = back.onclick = () => open(false);
 document.getElementById('gear').onclick = toggle;
 document.getElementById('menugear').onclick = toggle;
-addEventListener('keydown', e => { if (e.key === 'Escape') panel.style.display = 'none'; });
+// com o modal aberto o teclado não mexe no jogo nem no menu por trás
+addEventListener('keydown', e => {
+  if (panel.style.display !== 'block') return;
+  if (e.key === 'Escape') open(false);
+  if (e.key !== 'Tab') e.stopImmediatePropagation();
+}, true);

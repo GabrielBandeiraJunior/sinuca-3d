@@ -104,3 +104,34 @@ body:not(.inmatch) #topright, body:not(.inmatch) #help { display: none; }
   #menu main.wrap { grid-template-columns: 1fr; }
   #tools { flex-direction: column; align-items: stretch; max-width: none; }
 }
+
+/* configurações: modal no centro */
+#settingsback { position: fixed; inset: 0; z-index: 19; background: rgba(5, 8, 6, .68); backdrop-filter: blur(3px); }
+#settings { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box; width: min(680px, 94vw); height: min(600px, 88vh); max-height: none; padding: 0 28px 24px; background: #181d19; font-size: 15px; animation: none !important; box-shadow: 0 30px 80px #000c; }
+#settings header { position: sticky; top: 0; z-index: 2; background: #181d19; padding: 20px 0 12px; }
+#settings header > div:first-child { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+#settings header h2 { margin: 0; font: 700 24px var(--head); }
+#settings header > div:first-child button { padding: 8px; line-height: 0; }
+#settings #tabs { margin: 0; gap: 6px; }
+#settings #tabs button { padding: 8px 16px; font-size: 14px; border-radius: 999px; }
+#settings #tabs button.on { background: var(--strong); color: var(--on); border-color: var(--strong); outline: none; }
+#settings label { min-height: 40px; margin: 0; padding: 2px 0; gap: 16px; font-size: 14px; border-bottom: 1px solid #3f494160; }
+#settings h4 { color: var(--primary); margin: 18px 0 6px; }
+#settings small { max-width: none; color: var(--mute); }
+#settings ul { font-size: 14px; line-height: 1.6; }
+
+/* controles próprios no lugar dos do navegador */
+input[type=range] { appearance: none; height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--strong) var(--p, 0%), var(--field) var(--p, 0%)); border: 1px solid var(--line); cursor: pointer; }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--primary) 55%, var(--strong)); border: 0; box-shadow: 0 1px 4px #000a; }
+#settings input[type=range] { width: 240px; flex: none; }
+#settings input[type=checkbox] { appearance: none; flex: none; width: 42px; height: 22px; margin: 0; border-radius: 999px; background: var(--field); border: 1px solid var(--line); position: relative; cursor: pointer; }
+#settings input[type=checkbox]::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--mute); transition: left .15s; }
+#settings input[type=checkbox]:checked { background: var(--hotbg); border-color: var(--hot); }
+#settings input[type=checkbox]:checked::after { left: 22px; background: #ffe8e8; }
+select, ::picker(select) { appearance: base-select; }
+select { font: inherit; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-height: 0; cursor: pointer; }
+#settings select { min-width: 200px; max-width: none; }
+select::picker-icon { color: var(--primary); }
+::picker(select) { background: var(--raise); border: 1px solid var(--line); border-radius: 10px; padding: 4px; box-shadow: 0 12px 30px #000a; }
+option { padding: 8px 12px; border-radius: 6px; color: var(--text); background: var(--raise); }
+option:hover, option:checked { background: var(--strong); color: var(--on); }

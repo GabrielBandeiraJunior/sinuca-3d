@@ -209,6 +209,49 @@ function chalkPose(p, dt) {
   if (t > 3.95 && t < 4.4) p.face.hole.scale.set(0.6, 0.4, 1); // sopra o excesso
 }
 
+// ---------- tacada: inclinado sobre a mesa, uma mão na frente e a outra no cabo ----------
+let cueLine = null; // { tip, back }: ponta do taco e direção (unitária) até o cabo
+export const setCueLine = line => { cueLine = line; };
+const along = s => cueLine.tip.clone().addScaledVector(cueLine.back, s);
+function shootPose(p, dt) {
+  p.lean = (p.lean ?? 0) + ((p.shooting && cueLine ? 1 : 0) - (p.lean ?? 0)) * Math.min(1, dt * 4);
+  if (p.lean < 0.02 || !cueLine) return;
+  const k = p.lean, flat = Math.hypot(cueLine.back.x, cueLine.back.z) || 1, bx = cueLine.back.x / flat, bz = cueLine.back.z / flat;
+  // pés fora da mesa, na linha do taco, um pouco à esquerda dele para o cabo passar junto ao quadril direito
+  let far = 0.85;
+  while (far < 1.6 && Math.abs(cueLine.tip.x + bx * far) < 1.45 && Math.abs(cueLine.tip.z + bz * far) < 0.92) far += 0.05;
+  const ry = Math.atan2(-bx, -bz), x = cueLine.tip.x + bx * far + Math.cos(ry) * 0.2, z = cueLine.tip.z + bz * far - Math.sin(ry) * 0.2;
+  p.root.position.set(blend(p.root.position.x, x, k), p.root.position.y, blend(p.root.position.z, z, k));
+  p.root.rotation.y = p.root.rotation.y + Math.atan2(Math.sin(ry - p.root.rotation.y), Math.cos(ry - p.root.rotation.y)) * k;
+  p.body.position.y -= 0.09 * k;
+  p.chest.rotation.x += 0.85 * k; p.chest.rotation.y *= 1 - k;
+  p.head.rotation.x -= 0.6 * k; p.head.rotation.y *= 1 - k;
+  p.legs.forEach((leg, i) => { // perna esquerda à frente e dobrada, direita esticada atrás
+    const hip = i ? -0.5 : 0.22, knee = i ? 0.55 : 0.05;
+    leg.hip.rotation.x = blend(leg.hip.rotation.x, hip, k); leg.knee.rotation.x = blend(leg.knee.rotation.x, knee, k);
+    leg.foot.rotation.x = blend(leg.foot.rotation.x, -(hip + knee), k);
+  });
+  p.root.updateMatrixWorld(true);
+  const local = point => p.root.worldToLocal(point);
+  reach(p, p.arms[1], 1, local(along(Math.max(0.18, far - 0.55)).setY(along(0.3).y + 0.015)), k);
+  reach(p, p.arms[0], -1, local(along(Math.min(1.36, far + 0.15))), k); // acompanha o vai e vem
+}
+// o taco não atravessa ninguém: quem está no caminho chega para o lado
+export function clearCue() {
+  if (!cueLine) return;
+  const butt = along(1.46), ax = cueLine.tip.x, az = cueLine.tip.z, dx = butt.x - ax, dz = butt.z - az, len = dx * dx + dz * dz || 1;
+  for (const p of [me, ...others.values()]) {
+    if (p.shooting || p.sit >= 0) continue;
+    const at = p.root.position, t = Math.max(0, Math.min(1, ((at.x - ax) * dx + (at.z - az) * dz) / len));
+    let ox = at.x - ax - dx * t, oz = at.z - az - dz * t, d = Math.hypot(ox, oz);
+    if (d >= 0.3) continue;
+    if (d < 1e-3) { ox = -dz; oz = dx; d = Math.hypot(ox, oz); }
+    const push = 0.3 - Math.hypot(at.x - ax - dx * t, at.z - az - dz * t);
+    at.x += ox / d * push; at.z += oz / d * push;
+    if (p === me) { me.x = at.x; me.z = at.z; }
+  }
+}
+
 function animate(p, dt, firstPerson = false) {
   const sound = name => foley(name, p.x, FLOOR + 1.2, p.z);
   p.clock += dt;
@@ -286,6 +329,7 @@ function animate(p, dt, firstPerson = false) {
   p.drinks.forEach((prop, k) => { if (prop) prop.visible = p.drink === k; });
   p.root.position.set(p.x, FLOOR, p.z);
   p.root.rotation.y = p.ry;
+  shootPose(p, dt);
   chalkPose(p, dt);
 }
 
@@ -304,7 +348,7 @@ export function addOther(pose) {
   }
   p.to = pose;
   paint(p, pose.look);
-  Object.assign(p, { chalks: pose.chalks, moving: pose.moving, sit: pose.sit, smoking: pose.smoking, drink: pose.drink, sips: pose.sips, tipsy: pose.tipsy ?? 0 });
+  Object.assign(p, { shooting: pose.shooting, chalks: pose.chalks, moving: pose.moving, sit: pose.sit, smoking: pose.smoking, drink: pose.drink, sips: pose.sips, tipsy: pose.tipsy ?? 0 });
 }
 export function removeOther(id) {
   const p = others.get(id);

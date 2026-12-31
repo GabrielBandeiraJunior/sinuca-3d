@@ -420,6 +420,11 @@ canvas.onpointerdown = e => {
 canvas.onpointermove = e => {
   if (!drag) return;
   if (drag.button === -2) return dragChalk(e);
+  if (freeHead()) { // recuado ou passando giz: só a cabeça se mexe
+    lookSide += e.movementX * 0.005 * prefs.aim;
+    lookDown = Math.max(-1.5, Math.min(1.5, lookDown + e.movementY * 0.004 * prefs.aim));
+    return;
+  }
   if (drag.button === -1) { const p = moving && tablePoint(e); if (p) moveBall(moving, p); return; }
   drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
   if (walk.on) {
@@ -463,7 +468,7 @@ canvas.onpointerup = e => {
   drag = moving = null; if (!anim) pull = 0;
 };
 addEventListener('wheel', e => {
-  if (e.target.closest?.('#settings, #menu, #radio')) return;
+  if (e.target.closest?.('#settings, #settingsback, #menu, #radio')) return;
   const k = 1 + Math.sign(e.deltaY) * 0.1;
   if (walk.on) walkDist = Math.max(0.6, Math.min(3, walkDist * k));
   else if (aiming()) dist = Math.max(0.25, Math.min(3.2, dist * k));
@@ -528,6 +533,16 @@ function backOff(dt, now, cue) {
   // o próprio corpo não pode tapar a vista
   if (t > 0.02 && !walk.on) { people.me.root.visible = false; hidMe = true; }
   else if (hidMe) { people.me.root.visible = true; hidMe = false; }
+}
+
+const freeHead = () => chalking || (!walk.on && aiming() && standing());
+let lookSide = 0, lookDown = 0;
+function turnHead() {
+  if (!freeHead()) { lookSide = lookDown = 0; return; }
+  if (!lookSide && !lookDown) return;
+  const x = target.x - eye.x, y = target.y - eye.y, z = target.z - eye.z, flat = Math.hypot(x, z), far = Math.hypot(flat, y);
+  const side = Math.atan2(z, x) + lookSide, up = Math.max(-1.45, Math.min(1.45, Math.atan2(y, flat) - lookDown));
+  target.set(eye.x + Math.cos(side) * Math.cos(up) * far, eye.y + Math.sin(up) * far, eye.z + Math.sin(side) * Math.cos(up) * far);
 }
 
 // ---------- laço principal ----------
@@ -626,6 +641,7 @@ function frame(now) {
     }
   }
   backOff(dt, now, cue);
+  turnHead();
   const k = snap || (walk.on && walk.first) || (drag && drag.button !== 0) ? 1 : 1 - Math.exp(-dt * 6);
   snap = false;
   camera.position.lerp(eye, k); look.lerp(target, k); camera.lookAt(look);
@@ -640,7 +656,15 @@ function frame(now) {
   if (canvas.style.filter !== blur) canvas.style.filter = blur;
   $('fill').style.height = pull * 100 + '%';
   $('pct').textContent = Math.round(pull * 100) + '%';
+  // no modo contra o bot ele também aparece: joga inclinado na vez dele e espera encostado na sua
+  if (mode === 'bot') {
+    const turn = state.turn === 1 && !anim && state.winner === null;
+    people.addOther({ id: 'bot', name: 'Bot', sit: -1, moving: false, smoking: false, drink: 0, sips: 0, tipsy: 0, chalks: 0, shooting: turn,
+      ...(turn ? { x: people.atTable(cue, yaw).x, z: people.atTable(cue, yaw).z, ry: people.atTable(cue, yaw).ry } : { x: 2.3, z: -1.5, ry: -1 }) });
+  } else people.removeOther('bot');
+  people.setCueLine(cueStick.visible && stand < 0.01 ? { tip: cueStick.position.clone(), back: new THREE.Vector3(-1, 0, 0).applyQuaternion(cueStick.quaternion) } : null);
   people.updatePeople(dt);
+  people.clearCue();
   if (hidMe) people.me.root.visible = false;
   $('chalkbtn').hidden = !mode || !chalk.held || chalking;
   const hint = walk.on ? people.seatHint() : null;
@@ -649,7 +673,7 @@ function frame(now) {
   $('walkbtn').hidden = !mode || spectator(); label($('walkbtn'), walk.on ? 'table' : 'walk', walk.on ? 'Voltar à mesa (F)' : 'Passear (F)');
   // conta aos outros onde você está (parado, só de vez em quando)
   if (mode === 'lan' && ws?.readyState === 1 && now - posedAt > 90) {
-    const mineNow = !walk.on && seat >= 0 && state.turn === seat && !anim && cue.in ? { ...people.pose(), ...people.atTable(cue, yaw) } : people.pose();
+    const mineNow = !walk.on && seat >= 0 && state.turn === seat && !anim && cue.in ? { ...people.pose(), ...people.atTable(cue, yaw), shooting: true } : people.pose();
     const text = JSON.stringify({ type: 'pose', ...mineNow });
     if (text !== posed || now - posedAt > 2000) { ws.send(text); posed = text; posedAt = now; }
   }
