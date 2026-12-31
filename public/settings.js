@@ -2,6 +2,7 @@
 import { label } from './icons.js';
 import { volume } from './sound.js';
 import { graphicsPanel } from './graphics.js';
+import { LOOKS, setLook } from './people.js';
 
 export const prefs = { aim: 1, power: 1 };
 const saved = JSON.parse(localStorage.prefs || '{}');
@@ -37,6 +38,7 @@ function checkVersion(fresh) {
     document.getElementById('version').textContent = update ? `Versão ${version}. Há uma nova: ${latest}` : `Versão ${version}`;
     document.getElementById('update').className = update ? 'new' : '';
     if (latest) label(document.querySelector('#update a'), 'download', `Baixar a versão ${latest}`);
+    document.getElementById('ver').textContent = `v${version}`;
     const link = document.querySelector('#update a');
     // no .exe o botão nunca é um link: mesmo que algo falhe, não abre o navegador para baixar
     if (exe) { link.removeAttribute('href'); link.removeAttribute('target'); link.style.cursor = 'pointer'; }
@@ -82,6 +84,19 @@ function autoUpdate(latest, version) {
     } catch (err) { updatingNow = false; status.textContent = err.message; link.hidden = false; }
   };
 }
+
+// aparência do seu personagem (vale na hora e os outros veem)
+const look = { skin: 0, shirt: 0, hair: 0, style: 0, ...JSON.parse(localStorage.look || '{}') };
+const names = { skin: 'Pele', shirt: 'Camisa', hair: 'Cabelo', style: 'Penteado' };
+panel.append(Object.assign(document.createElement('h4'), { textContent: 'Seu personagem' }));
+for (const key of Object.keys(names)) {
+  const row = document.createElement('label'), select = document.createElement('select');
+  LOOKS[key].forEach(([text], i) => select.append(new Option(text, i)));
+  select.value = look[key];
+  select.onchange = () => { look[key] = +select.value; localStorage.look = JSON.stringify(look); setLook(look); };
+  row.append(names[key], select); panel.append(row);
+}
+setLook(look);
 
 const toggle = () => { panel.style.display = panel.style.display === 'block' ? 'none' : 'block'; };
 document.getElementById('gear').onclick = toggle;

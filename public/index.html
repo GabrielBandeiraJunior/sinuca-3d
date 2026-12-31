@@ -101,6 +101,17 @@
   .box.side.on { transition: box-shadow .3s ease; box-shadow: 0 0 18px #ffd98a55; }
   .ic { width: 20px; height: 20px; vertical-align: -5px; margin-right: 6px; }
   .ic.solo { margin: 0; }
+  #ver { font-size: 14px; font-weight: 400; color: #9aa; }
+  #resume { display: none; }
+  .inmatch #resume { display: block; }
+  #chat { left: 200px; bottom: 60px; width: 270px; z-index: 6; font-size: 13px; }
+  #chat[hidden] { display: none; }
+  #chat button { padding: 4px 8px; font-size: 12px; margin: 2px; }
+  #chatlog { height: 130px; overflow-y: auto; margin: 6px 0; }
+  #chatlog p { margin: 2px 0; overflow-wrap: anywhere; }
+  #say { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 8px; border: 1px solid #456; background: #10151a; color: #eee; }
+  #toast { position: fixed; left: 50%; bottom: 62px; transform: translateX(-50%); max-width: 60vw; padding: 5px 12px; border-radius: 8px; background: rgba(10, 12, 16, .7); font-size: 13px; pointer-events: none; z-index: 4; }
+  #toast:empty { display: none; }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
@@ -111,6 +122,7 @@
   <button id="replay" hidden><img class="ic" src="icons/replay.svg" alt="">Replay (R)</button>
   <button id="undo" hidden><img class="ic" src="icons/undo.svg" alt="">Desfazer (Z)</button>
   <button id="rack" hidden>Arrumar as bolas</button>
+  <button id="chatbtn" hidden>Conversa (T)</button>
   <button id="radiobtn"><img class="ic" src="icons/radio.svg" alt="">Rádio</button>
 </div>
 <div id="settings" class="box"></div>
@@ -125,6 +137,13 @@
 </div>
 <div id="yt"><div id="ytplayer"></div></div>
 <div id="banner"></div>
+<div id="toast"></div>
+<div id="chat" class="box" hidden>
+  <div id="line"></div><button id="linebtn" type="button">Entrar / sair da fila</button><button id="cupbtn" type="button">Começar torneio</button>
+  <div id="chatlog"></div>
+  <div id="reactions"><button type="button">Boa!</button><button type="button">Que isso!</button><button type="button">Kkkkk</button><button type="button">Bora!</button></div>
+  <form id="chatform"><input id="say" maxlength="120" placeholder="Escreva e dê Enter" autocomplete="off"></form>
+</div>
 <div id="walkbar">
   <button id="walkbtn" hidden></button>
   <button id="sitbtn" class="act" hidden></button>
@@ -152,7 +171,8 @@
   Inclinação <span id="elevTxt">0°</span><br><input id="elev" type="range" min="0" max="70" value="0"></div>
 <div id="power" class="box"><div id="fill"></div></div>
 <div id="menu" class="box">
-  <h1>Sinuca 3D</h1>
+  <h1>Sinuca 3D <small id="ver"></small></h1>
+  <button id="resume" type="button">Continuar partida</button>
   <input id="name" maxlength="16" placeholder="Seu nome">
   <div id="rooms">
     <div id="find">
@@ -161,7 +181,7 @@
       <select id="filter" title="Filtrar"><option value="">Com e sem bot</option><option value="bot">Só com bot</option><option value="sem">Sem bot</option></select>
     </div>
     <div id="roomlist"></div>
-    <form id="newroom"><input id="roomname" placeholder="Nome da nova mesa em rede" maxlength="16" autocomplete="off"><button type="submit">Criar / entrar</button></form>
+    <form id="newroom"><input id="roomname" placeholder="Nome da nova mesa em rede" maxlength="16" autocomplete="off"><input id="roompass" type="password" placeholder="Senha (opcional)" maxlength="16" autocomplete="off"><button type="submit">Criar / entrar</button></form>
   </div>
   <div id="solo">
     <button data-mode="local">2 jogadores neste PC</button>

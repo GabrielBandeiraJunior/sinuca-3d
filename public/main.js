@@ -9,6 +9,7 @@ import { newState, place, beginShot, endShot, cloneState, minElevation } from '.
 import { radio } from './bar.js';
 import { openRadio, closeRadio, setRadioRoom, radioError, enterMatch, leaveMatch, show as showRadio } from './radio-ui.js';
 import * as people from './people.js';
+import { initSocial, socialRoom, chatMessage, tableInfo } from './social.js';
 import { graphics, applyGraphics } from './graphics.js';
 import * as effects from './effects.js';
 
@@ -29,7 +30,7 @@ $('name').oninput = () => { localStorage.name = myName(); };
 
 // passear pelo bar: câmera atrás do seu personagem
 const walk = people.walk;
-let walkDist = 1.7, walkPitch = 0.3, room = '', playing = true, posed = '', posedAt = 0;
+let walkDist = 1.7, walkPitch = 0.3, room = '', secret = '', watching = 0, mirrored = '', playing = true, posed = '', posedAt = 0;
 function setView(first) {
   walk.first = first; snap = true;
   walkPitch = first ? 0.1 : 0.3;
@@ -152,6 +153,7 @@ function startShot(shot, from, after) {
   const rec = beginShot(state, shot);
   anim = { rec, after, acc: 0, strike: 0 };
   syncBalls(state.balls);
+  if (beacon?.readyState === 1 && !replaying) tell2({ type: 'mirror', state: lastShot.before, shot });
   play(Math.hypot(shot.side, shot.top) > 0.52 ? 'miscue' : 'cue', shot.power * 1.3, state.balls[0].x);
   effects.impact('cue', shot.power, state.balls[0].x, state.balls[0].z);
   pull = 0; remoteAim = botAim = null;
@@ -193,6 +195,7 @@ function start(m, lv) {
   initSound();
   enterMatch();
   $('menu').style.display = 'none';
+  document.body.classList.add('inmatch'); socialRoom(m === 'lan' && !watching);
   setWalk(false); people.clearOthers(); setRadioRoom(null); posed = '';
   bot?.terminate(); botAim = anim = null;
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
@@ -208,7 +211,8 @@ function start(m, lv) {
 
 // sai da mesa de vez: deixa a sala, silencia o rádio e volta para a lista de mesas
 function toMenu() {
-  mode = null;
+  mode = null; watching = 0;
+  document.body.classList.remove('inmatch'); socialRoom(false);
   leaveMatch();
   setWalk(false); people.clearOthers(); setRadioRoom(null);
   bot?.terminate(); botAim = anim = lastShot = replaying = null;
@@ -223,19 +227,23 @@ function connect() {
   players = [false, false];
   ws = new WebSocket(`ws://${location.host}`);
   ws.onopen = () => {
-    ws.send(JSON.stringify({ type: 'join', token, name: myName(), room, play: playing }));
-    setRadioRoom(msg => ws.readyState === 1 && ws.send(JSON.stringify({ type: 'radio', msg })));
+    ws.send(JSON.stringify({ type: 'join', token, name: myName(), room, pass: secret, watch: watching, play: playing }));
+    if (!watching) setRadioRoom(msg => ws.readyState === 1 && ws.send(JSON.stringify({ type: 'radio', msg })));
     posed = '';
   };
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data);
     if (m.names) { names = m.names; wins = m.wins; }
-    if (m.type === 'welcome') { seat = m.seat; if (seat < 0) setWalk(true); }
+    if (m.line) tableInfo(m, seat >= 0);
+    if (m.type === 'denied') { toMenu(); return alert(m.text); }
+    if (m.type === 'chat') return chatMessage(m.name, m.text);
+    if (m.type === 'welcome') { seat = m.seat; setWalk(seat < 0 && !watching); }
     else if (m.type === 'pose') return people.addOther(m);
     else if (m.type === 'gone') return people.removeOther(m.id);
     else if (m.type === 'radio') return showRadio(m.radio);
     else if (m.type === 'radioerror') return radioError(m.text);
     else if (m.type === 'aim') remoteAim = m;
+    else if (m.type === 'state' && watching && anim) anim.after = m.state; // mostra o resultado quando as bolas pararem
     else if (m.type === 'state' && sameShot(m.state)) { players = m.players; anim.after = m.state; }
     else if (m.type === 'state') {
       const turnChanged = m.state.turn !== state.turn || m.state.breakShot !== state.breakShot;
@@ -289,9 +297,17 @@ function announce() {
   if (beacon) { beacon.onclose = null; beacon.close(); beacon = null; }
   if (!mode || mode === 'lan') return;
   beacon = new WebSocket(`ws://${location.host}`);
+  mirrored = '';
   beacon.onopen = () => beacon.send(JSON.stringify({ type: 'solo', kind: mode, level, name: myName() }));
   beacon.onclose = () => { beaconRetry = setTimeout(announce, 3000); };
 }
+const tell2 = msg => beacon.send(JSON.stringify(msg));
+// quem assiste uma mesa de bot ou treino recebe as bolas sempre que algo muda
+setInterval(() => {
+  if (beacon?.readyState !== 1 || anim || !mode) return;
+  const next = JSON.stringify({ type: 'mirror', state, names: [playerName(0), playerName(1)] });
+  if (next !== mirrored) beacon.send(mirrored = next);
+}, 500);
 const LEVELS = { facil: 'fácil', medio: 'médio', dificil: 'difícil' };
 const modeText = r => r.kind === 'bot' ? `Contra o bot · ${LEVELS[r.level]}` : r.kind === 'treino' ? 'Treino' : r.kind === 'local' ? '2 jogadores no mesmo PC' : 'Partida em rede';
 const TABLE_ICON = `<svg viewBox="0 0 100 60" aria-hidden="true"><rect x="2" y="2" width="96" height="56" rx="8" fill="#6b3f22"/><rect x="10" y="10" width="80" height="40" rx="3" fill="#178a52"/>
@@ -317,8 +333,13 @@ function drawRooms() {
     card.innerHTML = TABLE_ICON;
     card.append(el('b', r.name), el('span', `${r.people} ${r.people === 1 ? 'pessoa' : 'pessoas'}`), el('span', r.game, 'dim'), el('span', modeText(r), 'mode'));
     if (r.players.length) card.append(el('span', r.players.join(' x '), 'dim'));
-    const go = (text, play) => Object.assign(el('button', text), { type: 'button', onclick: () => enter(r.name, play) });
-    if (r.kind === 'lan') card.append(...(r.players.length < 2 ? [go('Jogar', true)] : []), go('Assistir', false));
+    const go = (text, play) => Object.assign(el('button', text), { type: 'button', onclick: () => {
+      const pass = r.locked ? prompt('Senha da mesa:') : '';
+      if (pass !== null) enter(r.name, play, pass);
+    } });
+    if (r.locked) card.append(el('span', 'Com senha', 'dim'));
+    if (r.kind !== 'lan') card.append(Object.assign(el('button', 'Assistir'), { type: 'button', onclick: () => { watching = r.id; room = r.name; playing = false; start('lan'); } }));
+    else card.append(...(r.players.length < 2 ? [go('Jogar', true)] : []), go('Assistir', false));
     return card;
   }));
   if (!list.length) $('roomlist').append(el('p', roomData.length ? 'Nenhuma mesa com esse filtro.' : 'Nenhuma mesa aberta. Crie a primeira.', 'dim'));
@@ -329,8 +350,10 @@ async function listRooms() {
   drawRooms();
 }
 $('search').oninput = $('sort').onchange = $('filter').onchange = drawRooms;
-function enter(name, play) { room = name; playing = play; start('lan'); }
-$('newroom').onsubmit = e => { e.preventDefault(); enter($('roomname').value.trim() || 'Salão', true); };
+function enter(name, play, pass = '') { room = name; playing = play; secret = pass; watching = 0; start('lan'); }
+$('newroom').onsubmit = e => { e.preventDefault(); enter($('roomname').value.trim() || 'Salão', true, $('roompass').value); };
+initSocial(tell);
+$('resume').onclick = () => { $('menu').style.display = 'none'; };
 setInterval(listRooms, 2000); listRooms();
 
 // ---------- ações no bar ----------

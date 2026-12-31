@@ -70,9 +70,27 @@ function makeFace(head, skin, dark) {
   return { eyes, hole, jaw };
 }
 
+// ---------- aparência escolhida pelo jogador ----------
+export const LOOKS = {
+  skin: [['Parda', 0xc68b62], ['Negra', 0x8d5a3b], ['Clara', 0xe0ac86], ['Retinta', 0x5a3825]],
+  shirt: [['Vermelha', 0xb3261e], ['Azul', 0x1f4fa8], ['Verde', 0x1d7a47], ['Amarela', 0xd9a21b], ['Preta', 0x20222a], ['Branca', 0xe8e6e0], ['Roxa', 0x5b3391], ['Laranja', 0xd9621b]],
+  hair: [['Preto', 0x1a120d], ['Castanho', 0x4a2c17], ['Loiro', 0xc9a14a], ['Ruivo', 0x8c3a18], ['Grisalho', 0x9a9a9a]],
+  style: [['Curto', 0], ['Careca', 1], ['Boné', 2]],
+};
+function paint(p, look) {
+  const key = JSON.stringify(look);
+  if (!look || p.look === key) return;
+  p.look = key;
+  for (const part of ['skin', 'shirt', 'hair']) { const color = LOOKS[part][look[part]]?.[1]; if (color !== undefined) { p.paint[part].color.set(color); p.paint[part].emissive.set(color); } }
+  p.paint.cap.visible = look.style !== 1;
+  p.paint.brim.visible = look.style === 2;
+}
+export const setLook = look => { paint(me, look); me.chosen = look; };
+
 function makePerson(name, id) {
   const root = new THREE.Group(), body = joint(root, 0, 0.86), chest = joint(body, 0, 0.06);
   const skin = flat([0xc68b62, 0x8d5a3b, 0xe0ac86][id % 3]), shirt = flat(SHIRTS[id % SHIRTS.length]);
+  const hair = flat(0x1a120d);
   const pants = flat(0x2b3550), dark = flat(0x1a120d), shoe = flat(0x2a2a2e);
   part(chest, new THREE.CapsuleGeometry(0.15, 0.24, 8, 18), shirt, 0, 0.26).scale.set(1.1, 1, 0.7);
   part(chest, new THREE.SphereGeometry(0.165, 18, 12), shirt, 0, 0.38).scale.set(1.3, 0.72, 0.72); // ombros
@@ -82,7 +100,9 @@ function makePerson(name, id) {
   part(chest, new THREE.CylinderGeometry(0.047, 0.056, 0.12, 12), skin, 0, 0.56);
   const head = joint(chest, 0, 0.69);
   part(head, new THREE.SphereGeometry(0.115, 24, 20), skin).scale.y = 1.14;
-  part(head, new THREE.SphereGeometry(0.123, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), dark, 0, 0.022, -0.01).rotation.x = -0.3;
+  const cap = part(head, new THREE.SphereGeometry(0.123, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), hair, 0, 0.022, -0.01);
+  cap.rotation.x = -0.3;
+  const brim = part(head, new THREE.BoxGeometry(0.13, 0.012, 0.085), hair, 0, 0.088, 0.135); brim.visible = false;
   const face = makeFace(head, skin, dark);
   const legs = [-0.085, 0.085].map(x => {
     const hip = joint(body, x, 0), knee = joint(hip, 0, -0.42), foot = joint(knee, 0, -0.4);
@@ -102,7 +122,7 @@ function makePerson(name, id) {
   cigarette.visible = false;
   if (name) root.add(nameTag(name));
   scene.add(root);
-  return { root, body, chest, head, face, legs, arms, cigarette, ember, drinks: [null, 1, 2, 3].map(k => {
+  return { paint: { skin, shirt, hair, cap, brim }, root, body, chest, head, face, legs, arms, cigarette, ember, drinks: [null, 1, 2, 3].map(k => {
     if (!k) return null;
     const prop = drinkProp(k); prop.visible = false; arms[1].hand.add(prop); prop.position.set(0, -0.045, 0.035); return prop;
   }), phase: 0, gait: 0, seat: 0, clock: Math.random() * 9, smokeClock: 0, sip: 0, seen: null, blink: 2,
@@ -214,6 +234,7 @@ export function addOther(pose) {
     others.set(pose.id, p);
   }
   p.to = pose;
+  paint(p, pose.look);
   Object.assign(p, { moving: pose.moving, sit: pose.sit, smoking: pose.smoking, drink: pose.drink, sips: pose.sips, tipsy: pose.tipsy ?? 0 });
 }
 export function removeOther(id) {
@@ -283,7 +304,7 @@ export function atTable(cue, angle) {
   return { x: cue.x + dx * t, z: cue.z + dz * t, ry: Math.atan2(-dx, -dz), moving: false, sit: -1 };
 }
 
-export const pose = () => ({ x: me.x, z: me.z, ry: me.ry, moving: me.moving, sit: me.sit, smoking: me.smoking, drink: me.drink, sips: me.sips, tipsy: Math.round(me.tipsy * 100) / 100 });
+export const pose = () => ({ look: me.chosen, x: me.x, z: me.z, ry: me.ry, moving: me.moving, sit: me.sit, smoking: me.smoking, drink: me.drink, sips: me.sips, tipsy: Math.round(me.tipsy * 100) / 100 });
 
 export function updatePeople(dt) {
   // a tontura chega aos poucos e passa devagar (uns 4 minutos por rodada)

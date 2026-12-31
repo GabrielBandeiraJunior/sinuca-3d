@@ -117,8 +117,8 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (url === '/rooms') {
-    const list = [...rooms.values()].map(r => ({ name: r.name, kind: 'lan', game: GAME, created: r.created, players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }))
-      .concat([...solos.values()]);
+    const list = [...rooms.values()].map(r => ({ name: r.name, kind: 'lan', game: GAME, created: r.created, locked: !!(r.pass && r.members.size), players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }))
+      .concat([...solos.values()].map(({ watchers, last, names, ...s }) => ({ ...s, people: s.people + watchers.size })));
     return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(JSON.stringify(list));
   }
   if (url === '/version') {
@@ -137,7 +137,7 @@ const server = http.createServer(async (req, res) => {
   } catch { res.writeHead(404).end('não encontrado'); }
 });
 
-const wss = new WebSocketServer({ server, maxPayload: 4096 });
+const wss = new WebSocketServer({ server, maxPayload: 16384 });
 
 // salas: cada uma tem sua partida, seu rádio e quem está dentro dela (jogando ou não)
 const rooms = new Map();
@@ -145,14 +145,50 @@ const solos = new Map(); // mesas sem rede (bot, treino, mesmo PC): só aparecem
 const GAME = 'Sinuca brasileira';
 let nextId = 1;
 const newRoom = name => ({
-  name, created: Date.now(), members: new Set(), radio: newRadio(), state: newState(), busyUntil: 0, starter: 0,
+  name, created: Date.now(), members: new Set(), pass: '', line: [], cup: null, radio: newRadio(), state: newState(), busyUntil: 0, starter: 0,
   // o lugar continua guardado para quem caiu, até outra pessoa precisar dele
   seats: [0, 1].map(i => ({ ws: null, token: null, name: `Jogador ${i + 1}`, wins: 0 })),
 });
 
 const send = (ws, msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
 const all = (r, msg, except) => r.members.forEach(c => c !== except && send(c, msg));
-const info = r => ({ players: r.seats.map(s => !!s.ws), names: r.seats.map(s => s.name), wins: r.seats.map(s => s.wins) });
+const info = r => ({ players: r.seats.map(s => !!s.ws), names: r.seats.map(s => s.name), wins: r.seats.map(s => s.wins), line: r.line.map(c => c.who), cup: cupText(r) });
+
+// ---------- fila (quem perde dá a vez) e torneio mata-mata ----------
+function sit(r, i, ws) {
+  const s = r.seats[i], old = s.ws;
+  if (old && old !== ws) { old.seat = -1; send(old, { type: 'welcome', seat: -1, id: old.id }); }
+  r.line = r.line.filter(c => c !== ws);
+  Object.assign(s, { ws, token: ws.token, name: ws.who, wins: old === ws ? s.wins : 0 });
+  if (ws.seat !== i) { ws.seat = i; send(ws, { type: 'welcome', seat: i, id: ws.id }); }
+}
+function cupText(r) {
+  const c = r.cup;
+  if (!c) return '';
+  if (c.champion) return `Campeão do torneio: ${c.champion}`;
+  const pairs = [];
+  for (let i = 0; i < c.round.length; i += 2) pairs.push(c.round[i + 1] ? `${c.round[i].who} x ${c.round[i + 1].who}` : `${c.round[i].who} (passa direto)`);
+  return `Torneio, fase ${c.phase}: ${pairs.join(' | ')}`;
+}
+// quem venceu avança; fecha a fase quando todos os jogos dela acabaram
+function advance(r, winner) {
+  const c = r.cup;
+  c.winners.push(winner); c.at += 2;
+  if (c.at === c.round.length - 1) { c.winners.push(c.round[c.at]); c.at++; }
+  if (c.at < c.round.length) return;
+  if (c.winners.length === 1) { c.champion = winner.who; return; }
+  Object.assign(c, { round: c.winners, winners: [], at: 0, phase: c.phase + 1 });
+}
+function nextGame(r) {
+  const c = r.cup;
+  if (c?.champion) r.cup = null;
+  else if (c) { sit(r, 0, c.round[c.at]); sit(r, 1, c.round[c.at + 1]); }
+  else if (r.line.length) {
+    const i = 1 - r.state.winner, loser = r.seats[i].ws, next = r.line.shift();
+    sit(r, i, next);
+    if (loser) r.line.push(loser);
+  }
+}
 const sync = r => all(r, { type: 'state', state: r.state, ...info(r) });
 const roomRadio = r => ({ type: 'radio', radio: { ...r.radio, pos: position(r.radio, Date.now()) } });
 const cleanName = v => String(v ?? '').replace(/[<>&"'\n\r]/g, '').trim().slice(0, 16);
@@ -178,6 +214,7 @@ function cleanPose(m) {
   const int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max ? v : min;
   return {
     x: Math.max(-4.5, Math.min(4.5, m.x)), z: Math.max(-3.9, Math.min(3.9, m.z)), ry: m.ry,
+    look: { skin: int(m.look?.skin, 0, 3), shirt: int(m.look?.shirt, 0, 7), hair: int(m.look?.hair, 0, 4), style: int(m.look?.style, 0, 2) },
     moving: !!m.moving, smoking: !!m.smoking, sit: int(m.sit, -1, 20), drink: int(m.drink, 0, 3), sips: int(m.sips, 0, 1e9), tipsy: Number.isFinite(m.tipsy) ? Math.max(0, Math.min(1, m.tipsy)) : 0,
   };
 }
@@ -193,26 +230,46 @@ wss.on('connection', ws => {
     try { m = JSON.parse(data); } catch { return; }
     if (!m) return;
     if (!r) {
+      if (m.type === 'mirror') { // mesa de bot ou treino repassando a jogada a quem assiste
+        const solo = solos.get(ws);
+        if (!solo || !m.state) return;
+        const msg = m.shot ? { type: 'shot', shot: m.shot, before: m.state } : { type: 'state', state: m.state };
+        solo.last = { type: 'state', state: m.state, players: [true, true], names: solo.names, wins: [0, 0] };
+        if (Array.isArray(m.names)) solo.names = m.names.slice(0, 2).map(cleanName);
+        return solo.watchers.forEach(c => send(c, m.shot ? msg : solo.last));
+      }
+      if (m.type === 'join' && m.watch) {
+        const solo = [...solos.values()].find(s => s.id === m.watch);
+        if (!solo) return send(ws, { type: 'denied', text: 'Essa mesa já fechou.' });
+        solo.watchers.add(ws); ws.watched = solo;
+        send(ws, { type: 'welcome', seat: -1, id });
+        return solo.last && send(ws, solo.last);
+      }
       if (m.type === 'solo' && ['bot', 'treino', 'local'].includes(m.kind)) {
         if (solos.size >= 20 && !solos.has(ws)) return ws.close();
         const who = cleanName(m.name);
         return solos.set(ws, {
+          id, watchers: solos.get(ws)?.watchers ?? new Set(), names: ['', ''],
           name: who ? `Mesa de ${who}` : `Mesa ${id}`, kind: m.kind, level: ['facil', 'medio', 'dificil'].includes(m.level) ? m.level : 'medio',
           game: GAME, created: solos.get(ws)?.created ?? Date.now(), players: [], people: m.kind === 'local' ? 2 : 1,
         });
       }
       if (m.type !== 'join' || typeof m.token !== 'string') return;
       const name = cleanName(m.room) || 'Salão';
+      const pass = String(m.pass ?? '').slice(0, 16);
+      if (rooms.get(name)?.pass && rooms.get(name).pass !== pass && rooms.get(name).members.size) return send(ws, { type: 'denied', text: 'Senha incorreta.' });
       if (!rooms.has(name)) {
         if (rooms.size >= 20) return ws.close();
         rooms.set(name, newRoom(name));
       }
       r = rooms.get(name);
+      if (!r.members.size) r.pass = pass;
+      ws.id = id; ws.token = m.token.slice(0, 64); ws.seat = -1;
       clearTimeout(r.expires);
       r.members.add(ws);
       ws.who = cleanName(m.name) || `Visitante ${id}`;
       seat = m.play ? join(r, ws, m.token.slice(0, 64), cleanName(m.name)) : -1;
-      if (seat >= 0) ws.who = r.seats[seat].name;
+      if (seat >= 0) { ws.who = r.seats[seat].name; ws.seat = seat; }
       send(ws, { type: 'welcome', seat, id });
       send(ws, roomRadio(r));
       r.members.forEach(c => c !== ws && c.pose && send(ws, c.pose));
@@ -232,9 +289,31 @@ wss.on('connection', ws => {
       } else if (msg.op === 'add') send(ws, { type: 'radioerror', text: 'Use um link do YouTube ou um link direto de áudio (.mp3).' });
       return;
     }
+    if (m.type === 'chat') {
+      const text = String(m.text ?? '').replace(/[<>\n\r]/g, '').trim().slice(0, 120);
+      if (!text || Date.now() - (ws.said ?? 0) < 700) return;
+      ws.said = Date.now();
+      return all(r, { type: 'chat', name: ws.who, text });
+    }
+    if (m.type === 'line') {
+      if (ws.seat >= 0 || r.cup) return;
+      r.line = r.line.includes(ws) ? r.line.filter(c => c !== ws) : [...r.line, ws];
+      const free = r.seats.findIndex(s => !s.ws);
+      if (free >= 0 && r.line.includes(ws)) sit(r, free, ws);
+      return sync(r);
+    }
     // daqui para baixo é a partida: só quem está jogando
+    seat = ws.seat ?? -1;
     if (seat < 0 || r.seats[seat].ws !== ws) return;
+    if (m.type === 'cup') {
+      const players = [...r.seats.map(s => s.ws).filter(Boolean), ...r.line];
+      if (r.cup || players.length < 3) return send(ws, { type: 'chat', name: 'Mesa', text: 'O torneio precisa de 3 ou mais: quem assiste entra na fila antes.' });
+      r.cup = { round: players, winners: [], at: 0, phase: 1 };
+      r.line = []; nextGame(r); r.state = newState(); r.busyUntil = 0;
+      return sync(r);
+    }
     if (m.type === 'restart' && r.state.winner !== null) {
+      nextGame(r);
       r.starter = 1 - r.starter; r.state = newState(r.starter); r.busyUntil = 0;
       return sync(r);
     }
@@ -248,16 +327,20 @@ wss.on('connection', ws => {
       const before = cloneState(state);
       const { time } = playShot(state, m.shot);
       r.busyUntil = Date.now() + time * 900;
-      if (state.winner !== null) r.seats[state.winner].wins++;
+      if (state.winner !== null) { r.seats[state.winner].wins++; if (r.cup) advance(r, r.seats[state.winner].ws); }
       all(r, { type: 'shot', shot: m.shot, before, after: state, ...info(r) });
     }
   });
   ws.on('close', () => {
-    solos.delete(ws);
+    solos.delete(ws); ws.watched?.watchers.delete(ws);
     if (!r) return;
     r.members.delete(ws);
+    r.line = r.line.filter(c => c !== ws);
+    if (r.cup && !r.cup.champion && [...r.cup.round, ...r.cup.winners].includes(ws)) { r.cup = null; all(r, { type: 'chat', name: 'Mesa', text: `Torneio cancelado: ${ws.who} saiu.` }); }
+    seat = ws.seat ?? -1;
     all(r, { type: 'gone', id });
-    if (seat >= 0 && r.seats[seat].ws === ws) { r.seats[seat].ws = null; sync(r); }
+    if (seat >= 0 && r.seats[seat].ws === ws) r.seats[seat].ws = null;
+    sync(r);
     // sala vazia some depois de 10 minutos (dá tempo de reconectar)
     if (!r.members.size) r.expires = setTimeout(() => rooms.delete(r.name), 10 * 60000).unref();
   });
