@@ -289,7 +289,7 @@ function cleanPose(m) {
   const int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max ? v : min;
   return {
     x: Math.max(-4.5, Math.min(4.5, m.x)), z: Math.max(-3.9, Math.min(3.9, m.z)), ry: m.ry,
-    look: { skin: int(m.look?.skin, 0, 3), shirt: int(m.look?.shirt, 0, 7), hair: int(m.look?.hair, 0, 4), style: int(m.look?.style, 0, 2) },
+    look: { skin: int(m.look?.skin, 0, 3), shirt: int(m.look?.shirt, 0, 7), hair: int(m.look?.hair, 0, 4), style: int(m.look?.style, 0, 2), body: int(m.look?.body, 0, 1), outfit: int(m.look?.outfit, 0, 5) },
     chalks: int(m.chalks, 0, 1e6),
     shooting: !!m.shooting, ficha: !!m.ficha, gesture: int(m.gesture, 0, 3), gid: int(m.gid, 0, 1e9),
     moving: !!m.moving, smoking: !!m.smoking, sit: int(m.sit, -1, 20), drink: int(m.drink, 0, 3), sips: int(m.sips, 0, 1e9), tipsy: Number.isFinite(m.tipsy) ? Math.max(0, Math.min(1, m.tipsy)) : 0,

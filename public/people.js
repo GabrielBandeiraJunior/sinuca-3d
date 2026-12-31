@@ -1,5 +1,7 @@
 // As pessoas no bar: andar, sentar, fumar e beber
 import * as THREE from 'three';
+import { updateSkin, OUTFITS } from './skin.js';
+export { OUTFITS };
 import { scene, camera } from './scene.js';
 import { chairs, obstacles } from './bar.js';
 import { foley } from './foley.js';
@@ -75,15 +77,18 @@ export const LOOKS = {
   skin: [['Parda', 0xc68b62], ['Negra', 0x8d5a3b], ['Clara', 0xe0ac86], ['Retinta', 0x5a3825]],
   shirt: [['Vermelha', 0xb3261e], ['Azul', 0x1f4fa8], ['Verde', 0x1d7a47], ['Amarela', 0xd9a21b], ['Preta', 0x20222a], ['Branca', 0xe8e6e0], ['Roxa', 0x5b3391], ['Laranja', 0xd9621b]],
   hair: [['Preto', 0x1a120d], ['Castanho', 0x4a2c17], ['Loiro', 0xc9a14a], ['Ruivo', 0x8c3a18], ['Grisalho', 0x9a9a9a]],
-  style: [['Curto', 0], ['Careca', 1], ['Boné', 2]],
+  style: [['Com cabelo', 0], ['Careca', 1]],
+  body: [['Homem', 0], ['Mulher', 1]],
+  outfit: OUTFITS.map(([name], i) => [name, i]),
 };
 function paint(p, look) {
+  if (look) p.wanted = look;
   const key = JSON.stringify(look);
   if (!look || p.look === key) return;
   p.look = key;
   for (const part of ['skin', 'shirt', 'hair']) { const color = LOOKS[part][look[part]]?.[1]; if (color !== undefined) { p.paint[part].color.set(color); p.paint[part].emissive.set(color); } }
   p.paint.cap.visible = look.style !== 1;
-  p.paint.brim.visible = look.style === 2;
+  p.paint.brim.visible = false;
 }
 export const setLook = look => { paint(me, look); me.chosen = look; };
 
@@ -286,7 +291,7 @@ function mouthPose(p, lift, tip, toMouth) {
   if (!(lift > 0.01 || toMouth > 0.01)) return;
   p.root.updateMatrixWorld(true);
   const turn = p.root.getWorldQuaternion(new THREE.Quaternion()), ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(turn);
-  const mouth = p.face.hole.getWorldPosition(new THREE.Vector3()).addScaledVector(ahead, 0.012);
+  const mouth = (p.skin?.model.visible ? p.skin.mouth : p.face.hole).getWorldPosition(new THREE.Vector3()).addScaledVector(ahead, 0.012);
   const local = v => p.root.worldToLocal(v.clone());
   // põe o braço no lugar e vira a mão para a orientação pedida (no mundo)
   const hold = (arm, side, at, facing, weight) => {
@@ -403,6 +408,10 @@ function animate(p, dt, firstPerson = false) {
   gesturePose(p, dt);
   shootPose(p, dt);
   chalkPose(p, dt);
+  // aparência nova por cima, copiando a pose final
+  const l = p.chosen ?? p.wanted ?? {};
+  p.variant ??= Math.abs(Number(p.id) || Math.floor(Math.random() * 12));
+  updateSkin(p, { body: l.body ?? p.variant % 2, outfit: l.outfit ?? p.variant % 6, skin: l.skin ?? 0, hair: l.hair ?? 0, bald: l.style === 1 }, firstPerson);
 }
 
 // ---------- você e os outros ----------

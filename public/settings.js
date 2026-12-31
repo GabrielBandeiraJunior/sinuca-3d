@@ -118,12 +118,13 @@ function autoUpdate(latest, version) {
 }
 
 // aparência do seu personagem (vale na hora e os outros veem)
-const look = { skin: 0, shirt: 0, hair: 0, style: 0, ...JSON.parse(localStorage.look || '{}') };
-const names = { skin: 'Pele', shirt: 'Camisa', hair: 'Cabelo', style: 'Penteado' };
+const look = { body: 0, outfit: 0, skin: 0, hair: 0, style: 0, ...JSON.parse(localStorage.look || '{}') };
+const names = { body: 'Corpo', outfit: 'Roupa', skin: 'Pele', hair: 'Cor do cabelo', style: 'Cabelo' };
 for (const key of Object.keys(names)) {
   const row = document.createElement('label'), select = document.createElement('select');
   LOOKS[key].forEach(([text], i) => select.append(new Option(text, i)));
   select.value = look[key];
+  if (select.selectedIndex < 0) select.value = look[key] = 0;
   select.onchange = () => { look[key] = +select.value; localStorage.look = JSON.stringify(look); setLook(look); };
   row.append(names[key], select); lookTab.append(row);
 }
