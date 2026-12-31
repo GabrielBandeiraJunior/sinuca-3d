@@ -9,6 +9,7 @@ import { newState, place, beginShot, endShot, cloneState, minElevation } from '.
 import { radio } from './bar.js';
 import { openRadio, closeRadio, setRadioRoom, radioError, enterMatch, leaveMatch, show as showRadio } from './radio-ui.js';
 import * as people from './people.js';
+import { dropBall, clearBalls, updateFloorBalls } from './floorballs.js';
 import { chalk, hold, overChalk, chalked, usedTip, dragChalk, overCube } from './chalk.js';
 import { aimRay } from './frames.js';
 import { initSocial, socialRoom, chatMessage, tableInfo } from './social.js';
@@ -80,6 +81,7 @@ function panels() {
     const on = mine.filter(b => b.in).map(b => b.n), out = mine.filter(b => !b.in).map(b => b.n);
     if (g && !on.length && state.balls[8].in) on.push(8); // só falta a preta
     const el = $('side' + i);
+    $('p' + i).dataset.ball = on[0] ?? 8; // bola que representa o jogador no placar
     el.className = 'box side' + (state.turn === i ? ' on' : '');
     el.innerHTML = `<b>${playerName(i)}</b>${g || 'grupo em aberto'}
       <small>Na mesa (${on.length})</small><div class="balls">${on.map(miniBall).join('')}</div>
@@ -91,7 +93,13 @@ function hud() {
   panels();
   for (let i = 0; i < 2; i++) {
     const g = state.groups[i];
-    $('p' + i).textContent = `${playerName(i)} · ${g || 'grupo em aberto'} · ${wins[i]} vitória${wins[i] === 1 ? '' : 's'}`;
+    const box = $('p' + i), text = document.createElement('div'), name = document.createElement('div');
+    const tag = (kind, content, cls = '') => Object.assign(document.createElement(kind), { textContent: content, className: cls });
+    name.append(tag('b', playerName(i)), tag('span', g || 'em aberto', 'chip'));
+    text.append(name, tag('small', `${wins[i]} vitória${wins[i] === 1 ? '' : 's'}`));
+    box.innerHTML = miniBall(+box.dataset.ball);
+    box.append(text);
+    $('w' + i).textContent = wins[i];
     $('p' + i).className = 'p' + (state.turn === i ? ' on' : '');
   }
   if (state.winner !== null && !counted && mode !== 'lan' && mode !== 'treino') { counted = true; wins[state.winner]++; return hud(); }
@@ -162,6 +170,7 @@ function faceCue() {
 }
 
 function startShot(shot, from, after) {
+  clearBalls();
   endReplay();
   if (from) state = cloneState(from);
   lastShot = { before: cloneState(state), shot };
@@ -334,6 +343,7 @@ const SORTS = {
   novas: (a, b) => b.created - a.created,
   antigas: (a, b) => a.created - b.created,
   cheias: (a, b) => b.people - a.people || b.created - a.created,
+  nome: (a, b) => a.name.localeCompare(b.name, 'pt-BR'),
   vazias: (a, b) => a.people - b.people || b.created - a.created,
 };
 const plain = t => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -344,18 +354,21 @@ function drawRooms() {
   if (next === drawn) return; // sem novidade: não troca os botões debaixo do mouse
   drawn = next;
   const el = (tag, text, className = '') => Object.assign(document.createElement(tag), { textContent: text, className });
+  $('roomcount').textContent = list.length === 1 ? '1 mesa' : `${list.length} mesas`;
   $('roomlist').replaceChildren(...list.map(r => {
-    const card = el('div', '', 'table');
-    card.innerHTML = TABLE_ICON;
-    card.append(el('b', r.name), el('span', `${r.people} ${r.people === 1 ? 'pessoa' : 'pessoas'}`), el('span', r.game, 'dim'), el('span', modeText(r), 'mode'));
-    if (r.players.length) card.append(el('span', r.players.join(' x '), 'dim'));
-    const go = (text, play) => Object.assign(el('button', text), { type: 'button', onclick: () => {
+    const card = el('article', '', 'table'), info = el('div', '', 'info'), title = el('div', '', 'title'), actions = el('div', '', 'actions');
+    const full = r.kind === 'lan' && r.players.length >= 2;
+    const badge = r.locked ? 'Com senha' : r.kind === 'bot' ? 'Com bot' : r.kind === 'treino' ? 'Treino' : full ? 'Em jogo' : r.kind === 'local' ? 'Local' : 'Aberta';
+    if (r.locked) title.append(Object.assign(el('img', '', 'ic'), { src: 'icons/lock.svg', alt: '' }));
+    title.append(el('b', r.name), el('span', badge, r.locked ? 'badge hot' : 'badge'));
+    info.append(title, el('span', [r.players.join(' x '), r.game, modeText(r), `${r.people} ${r.people === 1 ? 'pessoa' : 'pessoas'}`].filter(Boolean).join(' · '), 'dim'));
+    const go = (text, play) => Object.assign(el('button', text, play ? 'primary' : ''), { type: 'button', onclick: () => {
       const pass = r.locked ? prompt('Senha da mesa:') : '';
       if (pass !== null) enter(r.name, play, pass);
     } });
-    if (r.locked) card.append(el('span', 'Com senha', 'dim'));
-    if (r.kind !== 'lan') card.append(Object.assign(el('button', 'Assistir'), { type: 'button', onclick: () => { watching = r.id; room = r.name; playing = false; start('lan'); } }));
-    else card.append(...(r.players.length < 2 ? [go('Jogar', true)] : []), go('Assistir', false));
+    if (r.kind === 'lan') actions.append(el('span', `${r.players.length}/2`), ...(full ? [] : [go('Entrar', true)]), go('Assistir', false));
+    else actions.append(Object.assign(el('button', 'Assistir'), { type: 'button', onclick: () => { watching = r.id; room = r.name; playing = false; start('lan'); } }));
+    card.append(info, actions);
     return card;
   }));
   if (!list.length) $('roomlist').append(el('p', roomData.length ? 'Nenhuma mesa com esse filtro.' : 'Nenhuma mesa aberta. Crie a primeira.', 'dim'));
@@ -366,6 +379,10 @@ async function listRooms() {
   drawRooms();
 }
 $('search').oninput = $('sort').onchange = $('filter').onchange = drawRooms;
+$('refreshrooms').onclick = () => { drawn = ''; listRooms(); };
+$('copyurl').onclick = () => navigator.clipboard?.writeText($('friend').textContent).then(() => { $('copyurl').title = 'Copiado'; });
+$('topviewbtn').onclick = () => { if (mode && !walk.on) topView = !topView; };
+$('helpbtn').onclick = () => { $('help').hidden = !$('help').hidden; };
 function enter(name, play, pass = '') { room = name; playing = play; secret = pass; watching = 0; start('lan'); }
 $('newroom').onsubmit = e => { e.preventDefault(); enter($('roomname').value.trim() || 'Salão', true, $('roompass').value); };
 initSocial(tell);
@@ -410,7 +427,7 @@ canvas.onpointermove = e => {
     walkPitch = Math.max(walk.first ? -0.9 : -0.05, Math.min(walk.first ? 1.1 : 1.2, walkPitch + e.movementY * 0.004 * prefs.aim));
     return;
   }
-  if (drag.button === 0 && aiming()) {
+  if (drag.button === 0 && aiming() && !standing()) {
     if (canAct()) {
       pull = Math.max(0, Math.min(1, (e.clientY - drag.y) / 260 * prefs.power));
       if (pull > 0.02 && topView) { topView = false; snap = true; }
@@ -433,7 +450,7 @@ function overRadio(e) {
 canvas.onpointerup = e => {
   if (drag?.button === 2 && drag.moved < 6 && overRadio(e)) openRadio(e.clientX, e.clientY);
   else if (drag?.button === 2 && drag.moved < 6 && mode && !chalking && overChalk(ray)) hold(!chalk.held); // overRadio já mirou o raio
-  if (drag?.button === 0 && canAct()) {
+  if (drag?.button === 0 && canAct() && !standing()) {
     if (pull > 0.03) shoot(0.15 + Math.pow(pull, 1.5) * (MAX_POWER - 0.15));
     else if (drag.moved < 6 && state.inHand) {
       const p = tablePoint(e);
@@ -449,7 +466,7 @@ addEventListener('wheel', e => {
   if (e.target.closest?.('#settings, #menu, #radio')) return;
   const k = 1 + Math.sign(e.deltaY) * 0.1;
   if (walk.on) walkDist = Math.max(0.6, Math.min(3, walkDist * k));
-  else if (aiming()) dist = Math.max(0.25, Math.min(1.3, dist * k));
+  else if (aiming()) dist = Math.max(0.25, Math.min(3.2, dist * k));
   else freeDist = Math.max(0.35, Math.min(3.8, freeDist * k));
 });
 addEventListener('keydown', e => {
@@ -481,6 +498,38 @@ const letGo = () => { keys.clear(); drag = moving = null; pull = 0; };
 addEventListener('blur', letGo);
 canvas.addEventListener('pointercancel', letGo);
 
+// ---------- afastado da mesa ----------
+const BACK_AT = 1.35; // daqui para trás o jogador levanta o taco e recua
+const standing = () => dist > BACK_AT;
+let stand = 0, hidMe = false;
+const aimed = new THREE.Vector3(), held = new THREE.Vector3(), forward = new THREE.Vector3(), aside = new THREE.Vector3();
+const upright = new THREE.Quaternion(), aimedTurn = new THREE.Quaternion();
+function backOff(dt, now, cue) {
+  stand += Math.max(-dt / 0.9, Math.min(dt / 1.2, (aiming() && standing() ? 1 : 0) - stand));
+  const t = stand * stand * (3 - 2 * stand);
+  if (t > 0.001 && !walk.on) {
+    const far = Math.max(0, Math.min(1, (dist - BACK_AT) / (3.2 - BACK_AT)));
+    forward.set(Math.cos(yaw), 0, Math.sin(yaw)); aside.set(-forward.z, 0, forward.x);
+    const back = 0.95 + far * 1.7, steps = stand > 0 && stand < 1 ? Math.abs(Math.sin(now * 0.008)) * 0.025 : 0;
+    const e = new THREE.Vector3(cue.x, 0, cue.z).addScaledVector(forward, -back);
+    e.x = Math.max(-4.4, Math.min(4.4, e.x)); e.z = Math.max(-3.75, Math.min(3.75, e.z));
+    e.y = 0.82 + far * 0.45 + steps; // altura dos olhos de quem está em pé, um pouco mais ao inclinar a cabeça para trás
+    const at = new THREE.Vector3(cue.x * (1 - far), 0, cue.z * (1 - far)); // abre o olhar para a mesa toda
+    at.y += Math.sin(t * Math.PI) * 0.35; // a cabeça vai para trás no meio do movimento
+    eye.lerp(e, t); target.lerp(at, t);
+    if (cueStick.visible) { // o taco sai da mesa e fica em pé, na mão direita
+      held.copy(e).addScaledVector(forward, 0.62).addScaledVector(aside, 0.17); held.y = e.y - 0.16;
+      aimed.copy(cueStick.position); aimedTurn.copy(cueStick.quaternion);
+      upright.setFromUnitVectors(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0).addScaledVector(forward, -0.22).addScaledVector(aside, 0.12).normalize());
+      cueStick.position.copy(aimed).lerp(held, t); cueStick.position.y += Math.sin(t * Math.PI) * 0.12;
+      cueStick.quaternion.copy(aimedTurn).slerp(upright, t);
+    }
+  }
+  // o próprio corpo não pode tapar a vista
+  if (t > 0.02 && !walk.on) { people.me.root.visible = false; hidMe = true; }
+  else if (hidMe) { people.me.root.visible = true; hidMe = false; }
+}
+
 // ---------- laço principal ----------
 const target = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3();
 let last = performance.now(), sent = 0;
@@ -500,7 +549,7 @@ function frame(now) {
     anim.acc += dt; anim.strike += dt;
     let n = 0;
     while (anim.acc >= DT && isMoving(state.balls)) {
-      step(state.balls, DT, (type, v, a, b) => { anim.rec.hit(type, v, a, b); effects.impact(type, v, a.x, a.z); if (!replaying && (type === 'pocket' || type === 'off')) panels(); if (v > 0.05) play(type, v, a.x, a.z); });
+      step(state.balls, DT, (type, v, a, b) => { anim.rec.hit(type, v, a, b); effects.impact(type, v, a.x, a.z); if (!replaying && (type === 'pocket' || type === 'off')) panels(); if (type === 'off') dropBall(a); else if (v > 0.05) play(type, v, a.x, a.z); });
       anim.acc -= DT;
       if (++n % 8 === 0) syncBalls(state.balls, DT * 8);
     }
@@ -576,6 +625,7 @@ function frame(now) {
       if (!walk.first) eye.set(me.x + fx * 1.15 - fz * 0.75, floor + 1.6, me.z + fz * 1.15 + fx * 0.75); // de frente, meio de lado
     }
   }
+  backOff(dt, now, cue);
   const k = snap || (walk.on && walk.first) || (drag && drag.button !== 0) ? 1 : 1 - Math.exp(-dt * 6);
   snap = false;
   camera.position.lerp(eye, k); look.lerp(target, k); camera.lookAt(look);
@@ -589,7 +639,9 @@ function frame(now) {
   const blur = tipsy > 0.05 ? `blur(${(tipsy * (0.8 + 0.8 * Math.abs(Math.sin(now * 0.0006)))).toFixed(1)}px)` : '';
   if (canvas.style.filter !== blur) canvas.style.filter = blur;
   $('fill').style.height = pull * 100 + '%';
+  $('pct').textContent = Math.round(pull * 100) + '%';
   people.updatePeople(dt);
+  if (hidMe) people.me.root.visible = false;
   $('chalkbtn').hidden = !mode || !chalk.held || chalking;
   const hint = walk.on ? people.seatHint() : null;
   $('sitbtn').hidden = !hint; if (hint) label($('sitbtn'), 'chair', hint);
@@ -603,6 +655,7 @@ function frame(now) {
   }
   lamp.visible = camera.position.y < 1.4; // some quando a câmera passa da altura dela; as luzes continuam
   updateFalls(dt);
+  updateFloorBalls(dt);
   effects.render(dt, now, (replaying || state).winner); // o replay não repete o confete
 }
 

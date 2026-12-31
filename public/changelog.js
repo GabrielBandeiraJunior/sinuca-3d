@@ -1,5 +1,6 @@
 // Novidades por versão (mais nova em cima). Acrescente a linha antes de lançar.
 export const CHANGES = [
+  ['1.13.0', ['Menu inicial e placar da partida redesenhados', 'Bolas que saem da mesa quicam no chão, com som', 'Zoom bem maior na sua vez: o jogador recua e levanta o taco']],
   ['1.12.0', ['Configurações em abas: som (com mudo por som), gráficos, controles, personagem e novidades']],
   ['1.11.0', ['Molduras com foto, GIF ou vídeo nas paredes, móveis e chão', 'Giz pode ser arrastado, o taco não o atravessa, e sem giz a tacada espirra mais e pega menos efeito', 'Som da mesa e do rádio mais realista', 'Nome do executável com a versão']],
   ['1.10.0', ['Giz na mesa, com animação de passar no taco']],

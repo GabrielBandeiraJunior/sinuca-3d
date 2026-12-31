@@ -168,7 +168,7 @@ export function step(balls, dt, onHit) {
     }
     if (!b.in) continue;
     for (const s of CUSHIONS) cushion(b, s, onHit);
-    if (Math.abs(b.x) > HL + 0.075 || Math.abs(b.z) > HW + 0.075) { remove(b); onHit?.('off', 1, b); }
+    if (Math.abs(b.x) > HL + 0.075 || Math.abs(b.z) > HW + 0.075) { b.lost = [b.vx, b.vy, b.vz]; remove(b); onHit?.('off', 1, b); }
   }
 }
 

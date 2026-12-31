@@ -60,7 +60,7 @@ function checkVersion(fresh) {
   if (updatingNow) return Promise.resolve();
   return fetch(fresh ? '/version?fresh' : '/version', { cache: 'no-store' }).then(r => r.json()).then(({ version, latest, friend, canUpdate, exe }) => {
     if (updatingNow) return;
-    if (friend) document.getElementById('friend').textContent = `Seu amigo entra por: ${friend}`;
+    document.getElementById('friend').textContent = friend || location.origin;
     const update = latest && newer(latest, version);
     document.getElementById('version').dataset.old = version;
     document.getElementById('version').textContent = update ? `Versão ${version}. Há uma nova: ${latest}` : `Versão ${version}`;
