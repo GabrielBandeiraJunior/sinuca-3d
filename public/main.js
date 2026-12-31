@@ -37,6 +37,7 @@ function setView(first) {
 }
 function setWalk(on) {
   walk.on = on && !!mode;
+  if (!walk.on) people.me.moving = false; // voltou à mesa andando: para o passo (e o som) na hora
   document.body.classList.toggle('walking', walk.on);
   if (walk.on) { drag = null; pull = 0; topView = false; snap = true; if (Math.abs(people.me.x) < 1.35 && Math.abs(people.me.z) < 0.8) people.me.z = 1.5; }
 }
