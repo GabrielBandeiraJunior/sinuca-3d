@@ -31,7 +31,7 @@ for (const o of obstacles) {
   else blob((o.x1 - o.x0) * 1.35, (o.z1 - o.z0) * 1.5, (o.x0 + o.x1) / 2, FLOOR + 0.002, (o.z0 + o.z1) / 2, 0.6);
 }
 for (const c of chairs) blob(0.7, 0.7, c.x, FLOOR + 0.004, c.z, 0.45);
-const ballShadows = ballMeshes.map(() => blob(R * 3.4, R * 3.4, 0, 0.0008, 0, 0.55));
+const ballShadows = ballMeshes.map(() => blob(R * 2.5, R * 2.5, 0, 0.0008, 0, 0.38));
 
 // ---------- relevo: a própria textura vira ranhura, rejunte e veio ----------
 scene.traverse(o => {
@@ -229,7 +229,7 @@ const compose = shader({ map: { value: null }, bloom: { value: null }, depth: { 
     if (ao > 0.0) { // cantos e encostos: vizinhos mais perto da câmera escurecem o ponto
       float z = dist(vUv), shade = 0.0, turn = fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453) * 6.28;
       for (int i = 0; i < 12; i++) {
-        float a = turn + float(i) * 2.4, r = 6.0 + float(i) * 3.0;
+        float a = turn + float(i) * 2.4, r = 3.0 + float(i) * 1.4;
         vec2 o = vec2(cos(a), sin(a)) * r * texel / max(z * 0.45, 0.35);
         float diff = z - 0.5 * (dist(vUv + o) + dist(vUv - o)); // o plano inclinado se anula
         shade += smoothstep(0.004, 0.035, diff) * (1.0 - smoothstep(0.12, 0.35, diff));
@@ -289,7 +289,7 @@ export function render(dt, now, winner = null) {
     const shadow = ballShadows[i], height = ball.position.y - R;
     shadow.visible = ball.visible && height > -0.005;
     shadow.position.x = ball.position.x; shadow.position.z = ball.position.z;
-    shadow.material.opacity = 0.55 * Math.max(0, 1 - height * 8); // bola no ar: sombra some
+    shadow.material.opacity = 0.38 * Math.max(0, 1 - height * 8); // bola no ar: sombra some
   });
   drops.offset.y = (now * 0.0016) % 1; far.offset.y = (now * 0.0009) % 1;
   const flicker = Math.sin(now * 0.021) * Math.sin(now * 0.0017) > 0.93 ? 0.35 : 1; // o neon falha de vez em quando
