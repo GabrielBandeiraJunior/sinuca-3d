@@ -3,6 +3,7 @@ import { label } from './icons.js';
 import { volume } from './sound.js';
 import { graphicsPanel } from './graphics.js';
 import { LOOKS, setLook } from './people.js';
+import { CHANGES } from './changelog.js';
 
 export const prefs = { aim: 1, power: 1 };
 const saved = JSON.parse(localStorage.prefs || '{}');
@@ -12,17 +13,44 @@ const sliders = [
   ['Caçapa', volume, 'pocket'], ['Rolamento', volume, 'roll'], ['Quique e chão', volume, 'other'], ['Rádio (só para você)', volume, 'music', 0, 1], ['Passos, bebida e cigarro', volume, 'people'],
 ];
 const panel = document.getElementById('settings');
-const heading = text => panel.append(Object.assign(document.createElement('h4'), { textContent: text }));
-graphicsPanel(panel);
-heading('Controles');
+const make = (tag, props) => Object.assign(document.createElement(tag), props);
+// abas: cada uma é uma página do painel
+const bar = make('div', { id: 'tabs' });
+panel.append(bar);
+const tabs = ['Som', 'Gráficos', 'Controles', 'Personagem', 'Novidades'].map((name, i) => {
+  const page = make('div', { hidden: i > 0 }), button = make('button', { type: 'button', textContent: name, className: i ? '' : 'on' });
+  button.onclick = () => { for (const t of tabs) { t.page.hidden = t.page !== page; t.button.className = t.page === page ? 'on' : ''; } };
+  bar.append(button); panel.append(page);
+  return { page, button };
+});
+const [soundTab, graphicsTab, controlsTab, lookTab, newsTab] = tabs.map(t => t.page);
+graphicsPanel(graphicsTab);
+
+const muted = JSON.parse(localStorage.muted || '{}');
 for (const [label, obj, key, min = 0, max = 1.5] of sliders) {
-  if (key === 'master') heading('Volume');
+  const sound = obj === volume;
   if (Number.isFinite(saved[key])) obj[key] = saved[key];
-  const row = document.createElement('label'), input = document.createElement('input');
-  Object.assign(input, { type: 'range', min, max, step: 0.05, value: obj[key] });
-  input.oninput = () => { obj[key] = saved[key] = +input.value; localStorage.prefs = JSON.stringify(saved); };
-  row.append(label, input); panel.append(row);
+  let level = obj[key];
+  const row = make('label'), input = make('input', { type: 'range', min, max, step: 0.05, value: level });
+  const apply = () => { obj[key] = muted[key] ? 0 : level; };
+  input.oninput = () => { level = saved[key] = +input.value; apply(); localStorage.prefs = JSON.stringify(saved); };
+  row.append(make('span', { textContent: label }), input);
+  if (sound) { // caixinha de mudo: guarda o volume para quando voltar
+    const mute = make('input', { type: 'checkbox', checked: !!muted[key], title: 'Mudo' });
+    mute.onchange = () => { muted[key] = mute.checked; localStorage.muted = JSON.stringify(muted); apply(); };
+    row.append(mute);
+  }
+  apply();
+  (sound ? soundTab : controlsTab).append(row);
 }
+soundTab.prepend(make('small', { textContent: 'Marque a caixa à direita para deixar um som mudo.' }));
+
+for (const [version, items] of CHANGES) {
+  const list = make('ul');
+  list.append(...items.map(textContent => make('li', { textContent })));
+  newsTab.append(make('h4', { textContent: `Versão ${version}` }), list);
+}
+
 // versão no menu; avisa quando há uma mais nova publicada
 const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 export const events = new EventSource('/alive'); // mantém o servidor no ar e recebe o rádio
@@ -88,13 +116,12 @@ function autoUpdate(latest, version) {
 // aparência do seu personagem (vale na hora e os outros veem)
 const look = { skin: 0, shirt: 0, hair: 0, style: 0, ...JSON.parse(localStorage.look || '{}') };
 const names = { skin: 'Pele', shirt: 'Camisa', hair: 'Cabelo', style: 'Penteado' };
-panel.append(Object.assign(document.createElement('h4'), { textContent: 'Seu personagem' }));
 for (const key of Object.keys(names)) {
   const row = document.createElement('label'), select = document.createElement('select');
   LOOKS[key].forEach(([text], i) => select.append(new Option(text, i)));
   select.value = look[key];
   select.onchange = () => { look[key] = +select.value; localStorage.look = JSON.stringify(look); setLook(look); };
-  row.append(names[key], select); panel.append(row);
+  row.append(names[key], select); lookTab.append(row);
 }
 setLook(look);
 

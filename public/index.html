@@ -117,6 +117,13 @@
   .inmatch #chalkTxt { display: block; position: fixed; left: 50%; transform: translateX(-50%); top: 76px; font-size: 12px; color: #9cf; pointer-events: none; }
   #framehelp { position: fixed; left: 50%; top: 150px; transform: translateX(-50%); padding: 6px 12px; border-radius: 8px; background: rgba(10, 12, 16, .8); font-size: 13px; z-index: 4; pointer-events: none; }
   #framehelp:empty { display: none; }
+  #settings { width: 360px; z-index: 20; background: #12181d; }
+  #tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+  #settings #tabs button { padding: 4px 8px; font-size: 12px; width: auto; margin: 0; opacity: .7; }
+  #settings #tabs button.on { opacity: 1; outline: 1px solid #ffd98a; }
+  #settings label span { flex: 1; }
+  #settings input[type=checkbox] { width: auto; }
+  #settings ul { margin: 2px 0; padding-left: 18px; font-size: 12px; }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
