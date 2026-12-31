@@ -184,7 +184,7 @@
   <button class="act" data-drink="3"><img class="ic" src="icons/caipirinha.svg" alt="">Caipirinha (4)</button>
 </div>
 <div id="side0" class="box side"></div><div id="side1" class="box side"></div>
-<div id="help" class="box" hidden>
+<div id="help" class="box" hidden><button type="button" id="tutorialbtn">Ver o tutorial</button><br>
   <b>Botão direito</b>: girar a mira / câmera (<b>Shift</b>: ajuste fino)<br>
   <b>A / D</b>: mira milimétrica<br>
   <b>Botão esquerdo</b>: segure, puxe o mouse para trás e empurre para a frente; quanto mais rápido, mais forte<br>
@@ -212,6 +212,7 @@
         <form id="newroom">
           <label>Nome da mesa em rede<input id="roomname" placeholder="Nome da nova mesa" maxlength="24" autocomplete="off"></label>
           <label>Senha (opcional)<span class="field"><img class="ic" src="icons/lock.svg" alt=""><input id="roompass" type="password" placeholder="Vazio: mesa pública" maxlength="16" autocomplete="off"></span></label>
+          <label>Jogo<select class="gamekind"></select></label>
           <label class="cupcheck"><input id="cuproom" type="checkbox">Sala de torneio (todos que entram competem)</label>
           <button type="submit" class="primary">Criar / entrar</button>
         </form>
@@ -221,6 +222,7 @@
         <h3>Jogar offline ou treinar</h3>
         <button id="resume" type="button" class="primary">Continuar partida</button>
         <div id="solo">
+          <label class="wide">Jogo<select class="gamekind"></select></label>
           <button data-mode="local" class="wide"><img class="ic" src="icons/group.svg" alt="">2 jogadores neste PC</button>
           <button data-mode="bot" data-level="facil"><img class="ic" src="icons/bot.svg" alt="">Bot fácil</button>
           <button data-mode="bot" data-level="medio"><img class="ic" src="icons/bot.svg" alt="">Bot médio</button>

@@ -2,21 +2,29 @@
 import * as THREE from './vendor/three.module.js';
 import { scene } from './scene.js';
 import { R, TABLE } from './shared/physics.js';
+import { HEAD_X, BAULK_X, D_RADIUS } from './shared/variants.js';
 
-let zone = null;
-function build(headX) {
-  const from = -TABLE.L / 2, width = headX - from, group = new THREE.Group();
-  const paint = opacity => new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity, depthWrite: false });
-  const flat = (w, d, x, opacity) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), paint(opacity));
-    m.position.set(x, 0.004, 0); m.raycast = () => {}; m.userData.skip = true; group.add(m);
+const zones = {};
+function build(kind) {
+  const group = new THREE.Group();
+  const paint = opacity => new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+  const flat = (geometry, x, opacity) => {
+    const m = new THREE.Mesh(geometry.rotateX(-Math.PI / 2), paint(opacity));
+    m.position.set(x, 0.004, 0); m.raycast = () => {}; m.userData.skip = m.userData.fine = true; group.add(m);
   };
-  flat(width, TABLE.W - R, from + width / 2, 0.16);
-  flat(0.008, TABLE.W - R, headX, 0.85); // a linha
+  const line = x => flat(new THREE.PlaneGeometry(0.008, TABLE.W - R), x, 0.85);
+  const rect = (from, to) => flat(new THREE.PlaneGeometry(to - from, TABLE.W - R), (from + to) / 2, 0.16);
+  if (kind === 'd') { // o D do snooker
+    flat(new THREE.CircleGeometry(D_RADIUS, 32, Math.PI / 2, Math.PI), BAULK_X, 0.22); line(BAULK_X);
+  } else if (kind === 'all') rect(-TABLE.L / 2 + R / 2, TABLE.L / 2 - R / 2);
+  else { rect(-TABLE.L / 2, HEAD_X); line(HEAD_X); }
   scene.add(group);
   return group;
 }
-export function show(on, headX) {
-  if (!zone && on) zone = build(headX);
-  if (zone) zone.visible = on;
+export function show(on, state) {
+  const kind = state.game === 'snooker' ? 'd' : state.anywhere ? 'all' : 'line';
+  if (on) zones[kind] ??= build(kind);
+  for (const [key, zone] of Object.entries(zones)) zone.visible = on && key === kind;
 }
+// onde o texto manda pôr a branca
+export const where = state => state.game === 'snooker' ? 'dentro do D' : state.anywhere ? 'em qualquer lugar da mesa' : 'atrás da linha';

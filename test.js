@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { R, TABLE, makeBall, strike, step, isMoving } from './public/shared/physics.js';
-import { newState, playShot, endShot, groupOf, minElevation } from './public/shared/game.js';
+import { newState, place, playShot, endShot, groupOf, minElevation } from './public/shared/game.js';
 import { newRadio, control, parseLink, position } from './public/shared/radio.js';
 
 let failed = 0;
@@ -104,5 +104,30 @@ test('primeira bola define grupo e continua', () => { const s = rules([null, nul
 test('preta antes da hora perde', () => assert.equal(rules([...G], { first: 1, pocketed: [8] }).winner, 1));
 test('preta na hora vence', () => assert.equal(rules([...G], { first: 8, pocketed: [8], onBlack: true }).winner, 0));
 test('preta junto com branca perde', () => assert.equal(rules([...G], { first: 8, pocketed: [8, 0], onBlack: true }).winner, 1));
+
+// ---------- outros jogos ----------
+const variant = (game, rec, setup) => { const s = newState(0, game); s.breakShot = false; setup?.(s); endShot(s, { first: null, pocketed: [], off: [], ...rec }); return s; };
+test('cada jogo arma as bolas certas e nenhuma sobreposta', () => {
+  for (const [game, total, on] of [['bola8', 16, 16], ['bola9', 16, 10], ['bola10', 16, 11], ['straight', 16, 16], ['snooker', 22, 22]]) {
+    const b = newState(0, game).balls, live = b.filter(x => x.in);
+    assert.equal(b.length, total); assert.equal(live.length, on); b.forEach((x, i) => assert.equal(x.n, i));
+    for (const p of live) for (const q of live) if (p !== q) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) >= 2 * R, game + ' ' + p.n + '-' + q.n);
+  }
+});
+test('bola 9: tem de bater na menor, e a falta dá bola na mão em qualquer lugar', () => { const s = variant('bola9', { first: 2 }); assert.ok(s.inHand && s.anywhere && s.turn === 1); assert.ok(place(s, 0.3, 0.3)); });
+test('bola 9: encaçapar a 9 numa tacada limpa vence', () => assert.equal(variant('bola9', { first: 1, pocketed: [9] }).winner, 0));
+test('bola 9: três faltas seguidas perdem', () => assert.equal(variant('bola9', {}, s => { s.fouls[0] = 2; }).winner, 1));
+test('bola 10: a 10 na saída não vence, volta à mesa', () => { const s = variant('bola10', { first: 1, pocketed: [10] }, s => { s.breakShot = true; s.balls[10].in = false; }); assert.equal(s.winner, null); assert.ok(s.balls[10].in); });
+test('14.1: ponto por bola e rearma quando sobra uma', () => { const s = variant('straight', { first: 2, pocketed: [1] }, s => { for (let n = 1; n < 15; n++) s.balls[n].in = false; }); assert.equal(s.score[0], 1); assert.equal(s.balls.filter(b => b.in && b.n).length, 15); });
+test('14.1: falta tira um ponto', () => assert.equal(variant('straight', {}).score[0], -1));
+test('snooker: vermelha vale 1 e libera uma colorida', () => { const s = variant('snooker', { first: 3, pocketed: [3] }, s => { s.balls[3].in = false; }); assert.deepEqual([s.score[0], s.on, s.turn], [1, 'colour', 0]); });
+test('snooker: preta depois da vermelha vale 7 e volta à marca', () => { const s = variant('snooker', { first: 21, pocketed: [21] }, s => { s.on = 'colour'; s.balls[21].in = false; }); assert.deepEqual([s.score[0], s.on], [7, 'red']); assert.ok(s.balls[21].in); });
+test('snooker: falta dá no mínimo 4 ao adversário', () => { const s = variant('snooker', {}); assert.deepEqual([s.score[1], s.turn], [4, 1]); });
+test('snooker: bater na preta querendo vermelha dá 7', () => assert.equal(variant('snooker', { first: 21 }).score[1], 7));
+test('snooker: na limpeza a ordem é amarela primeiro', () => { const s = variant('snooker', { first: 16, pocketed: [16] }, s => { for (let n = 1; n <= 15; n++) s.balls[n].in = false; s.on = 16; s.balls[16].in = false; }); assert.deepEqual([s.score[0], s.on, s.balls[16].in], [2, 17, false]); });
+test('snooker: a preta final decide pelos pontos', () => { const s = variant('snooker', { first: 21, pocketed: [21] }, s => { for (let n = 1; n <= 20; n++) s.balls[n].in = false; s.balls[21].in = false; s.on = 21; s.score = [10, 12]; }); assert.equal(s.winner, 0); });
+test('snooker: a branca só vai dentro do D', () => { const s = newState(0, 'snooker'); assert.ok(place(s, -0.75, 0.05)); assert.ok(!place(s, -0.75, 0.3)); assert.ok(!place(s, -0.5, 0)); });
+test('cada jogo joga uma saída completa sem quebrar', () => { for (const game of ['bola9', 'bola10', 'straight', 'snooker']) { const s = newState(0, game); playShot(s, shot({ angle: Math.atan2(-s.balls[0].z, s.balls[1].x - s.balls[0].x), power: 4 })); assert.ok(s.balls.every(b => !b.in || Math.abs(b.x) <= TABLE.L / 2), game); } });
+
 
 process.exit(failed ? 1 : 0);

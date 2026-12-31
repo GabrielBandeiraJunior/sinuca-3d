@@ -147,3 +147,16 @@ As constantes ficam no topo de `public/shared/physics.js`: atrito do pano (`MU_S
 - A conexão pelo Radmin ainda precisa ser testada entre dois PCs.
 - Se a conexão cair, o jogo reconecta sozinho. Se o servidor for fechado, a partida se perde.
 - Desgaste do pano, giz e vibração do taco não são simulados.
+
+## Outros jogos
+
+Escolha em **Jogo**, no menu. A Bola 8 segue as regras descritas acima.
+
+| Jogo | Como se vence | Regras principais |
+|---|---|---|
+| Bola 9 | encaçapar a 9 em tacada limpa | bater primeiro na bola de menor número; falta dá bola na mão em qualquer lugar; três faltas seguidas perdem |
+| Bola 10 | encaçapar a 10 (na saída ela volta à mesa) | como a Bola 9, sem cantar a caçapa |
+| 14.1 contínua | fazer 30 pontos | 1 ponto por bola; falta tira 1; quando sobra uma, as outras 14 são rearmadas |
+| Snooker | mais pontos ao fim da mesa | vermelha (1) e colorida (2 a 7) alternadas, depois as coloridas em ordem; falta dá de 4 a 7 ao adversário; branca na mão só no D |
+
+Simplificações: não se canta bola nem caçapa, não há árbitro para "miss" e "free ball" no snooker, nem "push out" na Bola 9. O snooker usa a mesma mesa e o mesmo tamanho de bola da sinuca.

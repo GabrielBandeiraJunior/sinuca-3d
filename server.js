@@ -11,6 +11,7 @@ import * as sea from 'node:sea';
 import { WebSocketServer } from 'ws';
 import pkg from './package.json' with { type: 'json' };
 import { newState, place, playShot, cloneState, validShot } from './public/shared/game.js';
+import { GAMES, gameName } from './public/shared/variants.js';
 import { newRadio, control, position } from './public/shared/radio.js';
 
 const isExe = sea.isSea();
@@ -170,7 +171,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (url === '/rooms') {
-    const list = [...rooms.values()].map(r => ({ name: r.name, kind: 'lan', cup: r.kind === 'cup', running: !!(r.cup && !r.cup.champion), game: GAME, created: r.created, locked: !!(r.pass && r.members.size), players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }))
+    const list = [...rooms.values()].map(r => ({ name: r.name, kind: 'lan', cup: r.kind === 'cup', running: !!(r.cup && !r.cup.champion), game: label(r.state.game), created: r.created, locked: !!(r.pass && r.members.size), players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }))
       .concat([...solos.values()].map(({ watchers, last, names, ...s }) => ({ ...s, people: s.people + watchers.size })));
     return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(JSON.stringify(list));
   }
@@ -195,7 +196,7 @@ const wss = new WebSocketServer({ server, maxPayload: 16384 });
 // salas: cada uma tem sua partida, seu rádio e quem está dentro dela (jogando ou não)
 const rooms = new Map();
 const solos = new Map(); // mesas sem rede (bot, treino, mesmo PC): só aparecem na lista
-const GAME = 'Sinuca brasileira';
+const label = game => game === 'bola8' || !GAMES[game] ? 'Sinuca brasileira' : GAMES[game];
 let nextId = 1;
 const newRoom = name => ({
   name, created: Date.now(), members: new Set(), pass: '', kind: 'lan', score: {}, lobby: null, teams: null, at: [0, 0], line: [], cup: null, radio: newRadio(), state: newState(), busyUntil: 0, starter: 0,
@@ -225,7 +226,7 @@ function startTeams(r) {
   r.line = r.line.filter(c => !teams.flat().includes(c));
   teams.forEach((t, i) => swap(r, i, t[0]));
   if (teams[0].length > 1) r.teams = teams;
-  r.at = [0, 0]; r.state = newState(); r.busyUntil = 0;
+  r.at = [0, 0]; r.state = newState(0, r.game); r.busyUntil = 0;
 }
 
 // ---------- fila (quem perde dá a vez) e torneio mata-mata ----------
@@ -328,7 +329,7 @@ wss.on('connection', ws => {
         return solos.set(ws, {
           id, watchers: solos.get(ws)?.watchers ?? new Set(), names: ['', ''],
           name: who ? `Mesa de ${who}` : `Mesa ${id}`, kind: m.kind, level: ['facil', 'medio', 'dificil'].includes(m.level) ? m.level : 'medio',
-          game: GAME, created: solos.get(ws)?.created ?? Date.now(), players: [], people: m.kind === 'local' ? 2 : 1,
+          game: label(gameName(m.game)), created: solos.get(ws)?.created ?? Date.now(), players: [], people: m.kind === 'local' ? 2 : 1,
         });
       }
       if (m.type !== 'join' || typeof m.token !== 'string') return;
@@ -338,6 +339,8 @@ wss.on('connection', ws => {
       if (!rooms.has(name)) {
         if (rooms.size >= 20) return ws.close();
         rooms.set(name, newRoom(name));
+        rooms.get(name).game = gameName(m.game);
+        rooms.get(name).state = newState(0, rooms.get(name).game);
         if (m.cup) rooms.get(name).kind = 'cup';
       }
       r = rooms.get(name);
@@ -413,12 +416,12 @@ wss.on('connection', ws => {
       if (r.kind !== 'cup' || (r.cup && !r.cup.champion)) return;
       if (players.length < 3) return send(ws, { type: 'chat', name: 'Mesa', text: 'O torneio precisa de 3 ou mais pessoas na sala.' });
       r.cup = { round: players, winners: [], at: 0, phase: 1 };
-      r.line = []; nextGame(r); r.state = newState(); r.busyUntil = 0;
+      r.line = []; nextGame(r); r.state = newState(0, r.game); r.busyUntil = 0;
       return sync(r);
     }
     if (m.type === 'restart' && r.state.winner !== null) {
       nextGame(r);
-      r.starter = 1 - r.starter; r.state = newState(r.starter); r.busyUntil = 0;
+      r.starter = 1 - r.starter; r.state = newState(r.starter, r.game); r.busyUntil = 0;
       return sync(r);
     }
     const state = r.state;

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { updateSkin, OUTFITS } from './skin.js';
 export { OUTFITS };
+export const seen = id => others.get(id);
 import { scene, camera } from './scene.js';
 import { chairs, obstacles } from './bar.js';
 import { foley } from './foley.js';

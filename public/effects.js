@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { renderer, scene, camera, lamp, ballMeshes, cueStick } from './scene.js';
 import { obstacles, chairs } from './bar.js';
-import { graphics, weakGpu } from './graphics.js';
+import { graphics, weakGpu, setLevel } from './graphics.js';
 import { fx, updateFx } from './fx.js';
 import { R } from './shared/physics.js';
 
@@ -267,19 +267,37 @@ function refreshShadows() {
 }
 // se o PC não dá conta, a cena é desenhada um pouco menor (menus e textos continuam nítidos)
 let sharp = 1, time = 0, count = 0, calm = 0;
-function adapt(dt) {
+// no automático, se mesmo desenhando menor continuar abaixo de 35 quadros, desce um nível
+let since = performance.now(), previous = since, struggling = 0;
+function lower(average) {
+  if (graphics.quality !== 'auto' || graphics.level === 'leve' || document.hidden || performance.now() - since < 10000) return;
+  struggling = average > 1 / Math.min(35, (graphics.fps || 60) * 0.8) ? struggling + 1 : 0;
+  if (struggling < 5) return;
+  struggling = 0; since = performance.now(); sharp = 1;
+  setLevel(graphics.level === 'talo' ? 'medio' : 'leve');
+  const toast = document.getElementById('toast');
+  toast.textContent = 'Gráficos reduzidos para o jogo ficar leve. Mude em Configurações > Gráficos.';
+  setTimeout(() => { toast.textContent = ''; }, 5000);
+}
+function adapt() {
+  // tempo de verdade: o dt do jogo é limitado e faria um PC muito lento demorar minutos para ser notado
+  const t = performance.now(), dt = Math.min(1, (t - previous) / 1000); previous = t;
   if (!graphics.auto) return void (sharp = 1);
   time += dt; count++;
   if (time < 1) return;
   const slow = time / count > 1.18 / (graphics.fps || 60);
+  lower(time / count);
   calm = slow ? 0 : calm + 1;
   if (slow) sharp = Math.max(0.55, sharp - 0.1);
   else if (calm >= 8) { sharp = Math.min(1, sharp + 0.05); calm = 4; }
+  // sem o passe de efeitos, quem encolhe é a própria tela do jogo
+  const ratio = Math.min(graphics.scale, Math.max(1, devicePixelRatio)) * (graphics.effects ? 1 : sharp);
+  if (Math.abs(renderer.getPixelRatio() - ratio) > 0.01) { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); }
   time = count = 0;
 }
 
 export function render(dt, now, winner = null) {
-  refreshShadows(); adapt(dt);
+  refreshShadows(); adapt();
   animateExtras(dt, now, winner);
   ballMeshes.forEach((ball, i) => {
     const shadow = ballShadows[i], height = ball.position.y - R;

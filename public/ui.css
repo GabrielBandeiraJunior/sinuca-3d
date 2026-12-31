@@ -156,3 +156,8 @@ option:hover, option:checked { background: var(--strong); color: var(--on); }
 /* com o menu aberto, nada da barra do bar aparece; a roda é só para quem está passeando */
 body:has(#menu:not([style*="display: none"])) :is(#walkbar, #wheel, #lobby, #dartscore) { display: none !important; }
 body:not(.walking) #walkbar #wheelbtn { display: none; }
+#tutorial { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); width: min(430px, 70vw); z-index: 8; text-align: center; font-size: 14px; }
+#tutorial p { margin: 8px 0 10px; line-height: 1.4; }
+#tutorial[hidden] { display: none; }
+body:has(#menu:not([style*="display: none"])) #tutorial { display: none; }
+#solo label.wide { display: block; grid-column: 1 / -1; background: none; border: 0; padding: 0; }

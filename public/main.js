@@ -5,8 +5,11 @@ import { renderer, scene, camera, cueStick, setCue, syncBalls, lamp, updateFalls
 import { R, step, isMoving } from './shared/physics.js';
 import { initSound, play, rolling, setListener } from './sound.js';
 import { prefs } from './settings.js';
-import { newState, place, beginShot, endShot, cloneState, minElevation, HEAD_X } from './shared/game.js';
+import { newState, place, beginShot, endShot, cloneState, minElevation } from './shared/game.js';
+import { GAMES, gameName, legal, randomSpot, value, STRAIGHT_TARGET } from './shared/variants.js';
 import * as inHandZone from './placing.js';
+import * as botwalk from './botwalk.js';
+import * as tutorial from './tutorial.js';
 import { radio } from './bar.js';
 import { openRadio, closeRadio, setRadioRoom, radioError, enterMatch, leaveMatch, show as showRadio } from './radio-ui.js';
 import * as people from './people.js';
@@ -72,14 +75,39 @@ function playerName(i) {
   if (mode === 'lan') return (names[i] || `Jogador ${i + 1}`) + (i === seat ? ' (você)' : '');
   return i === 0 && myName() || `Jogador ${i + 1}`;
 }
+const SNOOKER_COLORS = { 16: '#f2c200', 17: '#117a3d', 18: '#6b3a14', 19: '#1456c4', 20: '#ef7fa0', 21: '#111111' };
+const chosenGame = () => gameName(localStorage.game);
 const COLORS = ['', '#f2b807', '#1456c4', '#d62828', '#5a2a8c', '#f26a1b', '#117a3d', '#7a1420', '#111111'];
 function miniBall(n) {
+  if (state.game === 'snooker') return `<span class="mini" style="background:${SNOOKER_COLORS[n] ?? '#b3121b'}"><i>${n >= 16 ? value(n) : 1}</i></span>`;
   const c = COLORS[n > 8 ? n - 8 : n];
   const bg = n > 8 ? `linear-gradient(#f6f1e4 22%, ${c} 22% 78%, #f6f1e4 78%)` : c;
   return `<span class="mini" style="background:${bg}"><i>${n}</i></span>`;
 }
 // listas laterais: jogador 1 à esquerda, jogador 2 à direita
+// o que aparece embaixo do nome de cada jogador
+function standing_(i) {
+  if (state.game === 'snooker') return `${state.score[i]} pontos`;
+  if (state.game === 'straight') return `${state.score[i]} de ${STRAIGHT_TARGET}`;
+  if (state.game === 'bola9' || state.game === 'bola10') return state.fouls[i] ? `${state.fouls[i]} falta(s) seguida(s)` : GAMES[state.game];
+  return state.groups[i];
+}
 function panels() {
+  if (state.game !== 'bola8') { // os dois jogam nas mesmas bolas: a lista mostra o que está na mesa e a bola da vez
+    const on = state.balls.filter(b => b.in && b.n).map(b => b.n), aim = legal(state).map(b => b.n);
+    const out = state.game === 'snooker' ? [] : state.balls.filter(b => !b.in && b.n && b.n <= (state.game === 'bola9' ? 9 : state.game === 'bola10' ? 10 : 15)).map(b => b.n);
+    const reds = on.filter(n => n <= 15).length;
+    const table = state.game === 'snooker' ? [...(reds ? [1] : []), ...on.filter(n => n >= 16)] : on;
+    for (let i = 0; i < 2; i++) {
+      const el = $('side' + i);
+      $('p' + i).dataset.ball = (state.game === 'snooker' ? table[0] : aim[0]) ?? on[0] ?? 0;
+      el.className = 'box side' + (state.turn === i ? ' on' : '');
+      el.innerHTML = `<b>${playerName(i)}</b>${standing_(i)}
+        <small>Na mesa${state.game === 'snooker' ? ` (${reds} vermelhas)` : ` (${on.length})`}</small><div class="balls">${table.map(miniBall).join('')}</div>
+        ${out.length ? `<small>Encaçapadas (${out.length})</small><div class="balls out">${out.map(miniBall).join('')}</div>` : ''}`;
+    }
+    return;
+  }
   for (let i = 0; i < 2; i++) {
     const g = state.groups[i];
     const stripes = g ? g === 'listradas' : i === 1; // grupo em aberto: mostra um conjunto de cada lado
@@ -101,7 +129,7 @@ function hud() {
     const g = state.groups[i];
     const box = $('p' + i), text = document.createElement('div'), name = document.createElement('div');
     const tag = (kind, content, cls = '') => Object.assign(document.createElement(kind), { textContent: content, className: cls });
-    name.append(tag('b', playerName(i)), tag('span', g || 'em aberto', 'chip'));
+    name.append(tag('b', playerName(i)), tag('span', state.game === 'bola8' ? g || 'em aberto' : standing_(i), 'chip'));
     text.append(name, tag('small', `${wins[i]} vitória${wins[i] === 1 ? '' : 's'}`));
     box.innerHTML = miniBall(+box.dataset.ball);
     box.append(text);
@@ -111,14 +139,14 @@ function hud() {
   if (state.winner !== null && !counted && mode !== 'lan' && mode !== 'treino') { counted = true; wins[state.winner]++;
     const champ = mode === 'bot' && state.winner === 1 ? 'Bot' : names[state.winner] || (mode === 'bot' ? myName() || 'Você' : `Jogador ${state.winner + 1}`);
     offlineScore[champ] = (offlineScore[champ] ?? 0) + 1; setScore(offlineScore); return hud(); }
-  let msg = state.msg.replace(/Jogador ([12])/g, (_, n) => playerName(n - 1));
+  let msg = state.msg.replace(/Jogador ([12])/g, (_, n) => playerName(n - 1)).replace('Vez do Você', 'Sua vez').replace(/(para|Vez do|o) o? ?Você/g, '$1 você');
   if (msg !== lastMsg && !replaying) { // falta e vitória aparecem grandes no meio da tela
     lastMsg = msg;
     if (mode && (msg.startsWith('Falta') || state.winner !== null)) banner(msg, state.winner !== null);
   }
   if (mode === 'lan' && !spectator() && !players.every(Boolean)) msg = ws?.readyState === 1 ? 'Esperando o outro jogador entrar...' : 'Conexão perdida. Reconectando...';
   else if (spectator()) msg = `Sala ${room}: você está assistindo.`;
-  else if (state.inHand && canAct()) msg += ' (bola na mão: arraste a branca atrás da linha; V muda a vista)';
+  else if (state.inHand && canAct()) msg += ` (bola na mão: arraste a branca ${inHandZone.where(state)}; V muda a vista)`;
   $('msg').textContent = msg;
   $('again').style.display = state.winner !== null && !spectator() ? 'inline-block' : 'none';
   $('tomenu').style.display = mode && state.winner !== null ? 'inline-block' : 'none';
@@ -161,7 +189,7 @@ function undo() {
 }
 function rack() {
   if (anim) return;
-  state = newState(); state.msg = 'Treino livre.'; lastShot = null;
+  state = newState(0, chosenGame()); state.msg = 'Treino livre.'; lastShot = null;
   syncBalls(state.balls); faceCue(); hud();
 }
 function moveBall(b, p) {
@@ -173,7 +201,7 @@ function faceCue() {
   // vira a câmera para a bola mais próxima (só orienta, sem linha guia)
   if (!myTurn()) return;
   const c = state.balls[0], d = b => Math.hypot(b.x - c.x, b.z - c.z);
-  const near = state.breakShot ? state.balls[1] : state.balls.filter(b => b.in && b.n).sort((a, b) => d(a) - d(b))[0];
+  const near = state.breakShot ? state.balls[1] : legal(state).sort((a, b) => d(a) - d(b))[0];
   if (near) yaw = Math.atan2(near.z - c.z, near.x - c.x);
 }
 
@@ -204,7 +232,7 @@ function finishShot() {
     state.breakShot = false; state.msg = 'Treino livre.';
     if (!state.balls[0].in) {
       state.inHand = true;
-      for (let i = 0; i < 40 && !place(state, -0.56 - (i % 8) * 0.06, (Math.floor(i / 8) - 2) * 0.07); i++);
+      for (let i = 0, spot; i < 80; i++) { spot = randomSpot(state); if (place(state, spot.x, spot.z)) break; }
     }
   }
   syncBalls(state.balls);
@@ -223,7 +251,7 @@ function askBot() {
 }
 
 function start(m, lv) {
-  asked = false; topView = false;
+  asked = false; topView = false; botwalk.reset(); tutorial.show();
   mode = m; level = lv || level;
   initSound();
   enterMatch();
@@ -232,7 +260,7 @@ function start(m, lv) {
   setWalk(false); people.clearOthers(); setRadioRoom(null); posed = '';
   bot?.terminate(); botAim = anim = null;
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
-  state = newState(); seat = 0; players = [true, true];
+  state = newState(0, chosenGame()); seat = 0; players = [true, true];
   clearTimeout(retry); lastShot = replaying = null; counted = false; lastMsg = state.msg; $('banner').className = '';
   if (mode !== start.last) wins = [0, 0];
   start.last = mode; names = [];
@@ -244,6 +272,7 @@ function start(m, lv) {
 
 // sai da mesa de vez: deixa a sala, silencia o rádio e volta para a lista de mesas
 function toMenu() {
+  tutorial.hide();
   setFicha(null);
   mode = null; watching = 0;
   document.body.classList.remove('inmatch'); socialRoom(false);
@@ -252,7 +281,7 @@ function toMenu() {
   bot?.terminate(); botAim = anim = lastShot = replaying = null;
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   clearTimeout(retry); announce();
-  state = newState(); seat = 0; players = [true, true]; names = []; wins = [0, 0]; lastMsg = state.msg; $('banner').className = '';
+  state = newState(0, chosenGame()); seat = 0; players = [true, true]; names = []; wins = [0, 0]; lastMsg = state.msg; $('banner').className = '';
   syncBalls(state.balls); hud();
   $('menu').style.display = 'flex'; listRooms();
 }
@@ -261,7 +290,7 @@ function connect() {
   players = [false, false];
   ws = new WebSocket(`ws://${location.host}`);
   ws.onopen = () => {
-    ws.send(JSON.stringify({ type: 'join', token, name: myName(), room, pass: secret, cup: cupWanted, watch: watching, play: playing }));
+    ws.send(JSON.stringify({ type: 'join', token, name: myName(), room, pass: secret, cup: cupWanted, game: chosenGame(), watch: watching, play: playing }));
     if (!watching) setRadioRoom(msg => ws.readyState === 1 && ws.send(JSON.stringify({ type: 'radio', msg })));
     posed = '';
   };
@@ -327,6 +356,12 @@ ballEl.onpointerdown = e => { ballEl.setPointerCapture(e.pointerId); pickSpin(e)
 ballEl.onpointermove = e => e.buttons && pickSpin(e);
 function setElev(v) { elev = Math.max(0, Math.min(70, v)); $('elev').value = elev; $('elevTxt').textContent = Math.round(elev) + '°'; }
 $('elev').oninput = e => setElev(+e.target.value);
+// o jogo escolhido vale para partida neste PC, contra o bot, treino e mesa nova
+for (const select of document.querySelectorAll('.gamekind')) {
+  for (const [key, label] of Object.entries(GAMES)) select.append(new Option(label, key));
+  select.value = chosenGame();
+  select.onchange = () => { localStorage.game = select.value; for (const other of document.querySelectorAll('.gamekind')) other.value = select.value; };
+}
 $('menu').onclick = e => { const b = e.target.closest('button[data-mode]'); if (b) start(b.dataset.mode, b.dataset.level); };
 
 // ---------- salas ----------
@@ -338,7 +373,7 @@ function announce() {
   if (!mode || mode === 'lan') return;
   beacon = new WebSocket(`ws://${location.host}`);
   mirrored = '';
-  beacon.onopen = () => beacon.send(JSON.stringify({ type: 'solo', kind: mode, level, name: myName() }));
+  beacon.onopen = () => beacon.send(JSON.stringify({ type: 'solo', kind: mode, level, name: myName(), game: state.game }));
   beacon.onclose = () => { beaconRetry = setTimeout(announce, 3000); };
 }
 const tell2 = msg => beacon.send(JSON.stringify(msg));
@@ -402,6 +437,7 @@ $('refreshrooms').onclick = () => { drawn = ''; listRooms(); };
 $('copyurl').onclick = () => navigator.clipboard?.writeText($('friend').textContent).then(() => { $('copyurl').title = 'Copiado'; });
 $('topviewbtn').onclick = () => { if (mode && !walk.on) topView = !topView; };
 $('helpbtn').onclick = () => { $('help').hidden = !$('help').hidden; };
+$('tutorialbtn').onclick = () => { $('help').hidden = true; tutorial.show(true); };
 let cupWanted = false;
 
 // nome de mesa já preenchido, sorteado; quem quiser escreve o seu por cima
@@ -541,7 +577,7 @@ canvas.onpointerup = e => {
       if (mode === 'lan') tell({ type: 'place', x: state.balls[0].x, z: state.balls[0].z });
       topView = false; faceCue();
     } else {
-      const text = 'A branca fica atrás da linha, na área marcada, sem encostar em outra bola.';
+      const text = `A branca fica ${inHandZone.where(state)}, sem encostar em outra bola.`;
       $('toast').textContent = text; setTimeout(() => { if ($('toast').textContent === text) $('toast').textContent = ''; }, 3000);
     }
   }
@@ -677,7 +713,7 @@ function frame(now) {
   wasRolling = !!anim;
 
   if (botAim) { // anima o taco do bot antes de jogar
-    botAim.t += dt;
+    if (botwalk.bot.ready) botAim.t += dt; // só mira e taca depois de chegar andando
     yaw += Math.atan2(Math.sin(botAim.angle - yaw), Math.cos(botAim.angle - yaw)) * Math.min(1, dt * 3);
     if (botAim.t > 1.8) { const { t, ...shot } = botAim; botAim = null; startShot(shot); }
   }
@@ -689,7 +725,7 @@ function frame(now) {
   if ($('chalkTxt').textContent !== tipText) $('chalkTxt').textContent = tipText;
   const shownElev = clear(yaw, elev, side, top);
   $('elevTxt').textContent = Math.round(shownElev) + '°' + (shownElev > elev + 6 ? ' (taco apoiado por cima)' : '');
-  cueStick.visible = !(topView && canAct()) && !(walk.on && myTurn()) && !!mode && !anim && state.winner === null && cue.in;
+  cueStick.visible = !(topView && canAct()) && !(walk.on && myTurn()) && !(mode === 'bot' && state.turn === 1 && !botwalk.bot.ready) && !!mode && !anim && state.winner === null && cue.in;
   if (cueStick.visible) {
     if (botAim) setCue(cue, yaw, clear(yaw, botAim.elev, 0, botAim.top), 0, botAim.top, Math.max(0, Math.sin(botAim.t * 3)) * 0.12);
     else if (!myTurn() && remoteAim) {
@@ -704,7 +740,7 @@ function frame(now) {
 
   if (!mode || anim || state.winner !== null || !state.inHand || !myTurn()) asked = false;
   else if (!asked && canAct()) { asked = true; topView = true; }
-  inHandZone.show(placing(), HEAD_X);
+  inHandZone.show(placing(), state);
   // câmera atrás da branca enquanto mira; abre para mostrar a jogada
   const mine = aiming();
   if (walk.on && walk.first) { // pelos olhos do personagem
@@ -755,9 +791,9 @@ function frame(now) {
   if (canvas.style.filter !== blur) canvas.style.filter = blur;
   // no modo contra o bot ele também aparece: joga inclinado na vez dele e espera encostado na sua
   if (mode === 'bot') {
-    const turn = state.turn === 1 && !anim && state.winner === null;
-    people.addOther({ id: 'bot', name: 'Bot', sit: -1, moving: false, smoking: false, drink: 0, sips: 0, tipsy: 0, chalks: 0, shooting: turn,
-      ...(turn ? { x: people.atTable(cue, yaw).x, z: people.atTable(cue, yaw).z, ry: people.atTable(cue, yaw).ry } : { x: 2.3, z: -1.5, ry: -1 }) });
+    const spot = botAim && !anim && state.winner === null ? people.atTable(state.balls[0], botAim.angle) : null;
+    const at = botwalk.step(dt, spot, state.turn !== 1 || state.winner !== null);
+    people.addOther({ id: 'bot', name: 'Bot', sit: -1, smoking: false, drink: 0, sips: 0, tipsy: 0, chalks: 0, shooting: botwalk.bot.ready, ...at });
   } else people.removeOther('bot');
   people.setCueLine(cueStick.visible && stand < 0.01 ? { tip: cueStick.position.clone(), back: new THREE.Vector3(-1, 0, 0).applyQuaternion(cueStick.quaternion) } : null);
   people.updatePeople(dt);

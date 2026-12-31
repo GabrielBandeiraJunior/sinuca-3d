@@ -1,5 +1,6 @@
 // Novidades por versão (mais nova em cima). Acrescente a linha antes de lançar.
 export const CHANGES = [
+  ['1.19.0', ['Novos jogos: Bola 9, Bola 10, 14.1 contínua e Snooker, além da Bola 8 (escolha em "Jogo" no menu)', 'Gráficos: escolha a Qualidade (Automática, No talo, Média ou Leve para PC fraco); no automático o jogo baixa o nível se ficar lento', 'Contra o bot: ele anda até a mesa, se debruça e só então taca', 'Tutorial curto na primeira partida (dá para rever em Controles)']],
   ['1.18.5', ['Sai a barra de força: o taco na tela já mostra o movimento']],
   ['1.18.4', ['Bola na mão: a mesa aparece de cima com a área permitida marcada; arraste ou clique para colocar a branca', 'Tacada nova: puxe o taco e empurre; a velocidade do empurrão é a força', 'Giz: animação consertada e agora em primeira pessoa', 'Saem as partículas brancas do ar']],
   ['1.18.3', ['Sala de torneio: o botão agora diz "Entrar no torneio", para todos que chegam antes de ele começar']],

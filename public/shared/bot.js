@@ -1,6 +1,7 @@
 // Bot: mira pela "bola fantasma" e, no médio/difícil, testa as tacadas na própria física
 import { R, TABLE, POCKETS } from './physics.js';
-import { playShot, cloneState, place, canPlace, groupOf, HEAD_X } from './game.js';
+import { playShot, cloneState, place, canPlace, groupOf } from './game.js';
+import { legal, randomSpot, FOOT_X } from './variants.js';
 
 const LEVELS = {
   facil: { noise: 2.2, cands: 3, powers: [1.6, 2.6], tops: [0], random: true },
@@ -10,6 +11,7 @@ const LEVELS = {
 const AIM_POCKETS = POCKETS.map(p => ({ x: p.x * 0.985, z: p.z - Math.sign(p.z) * (p.x ? 0.02 : 0.045) }));
 
 const targets = (s, seat) => {
+  if (s.game && s.game !== 'bola8') return legal(s);
   const g = s.groups[seat], on = s.balls.filter(b => b.in && b.n);
   if (!g) return on.filter(b => b.n !== 8);
   const mine = on.filter(b => groupOf(b.n) === g);
@@ -44,6 +46,7 @@ function rate(before, after, seat) {
   const count = (s, who) => targets(s, who).length;
   let v = after.turn === seat ? 100 : 0;
   if (after.msg.startsWith('Falta')) v -= 150;
+  if (after.score) v += 15 * (after.score[seat] - before.score[seat] - after.score[1 - seat] + before.score[1 - seat]);
   if (after.groups[seat]) v += 20 * (count(after, 1 - seat) - count(after, seat));
   const next = candidates(after, after.turn)[0];
   v += (after.turn === seat ? 60 : -60) * Math.min(1, next?.score ?? 0);
@@ -53,7 +56,7 @@ function rate(before, after, seat) {
 function placeCue(s, seat) {
   let best = null;
   for (let i = 0; i < 40; i++) {
-    const x = HEAD_X - Math.random() * 0.45, z = (Math.random() - 0.5) * (TABLE.W - 0.15);
+    const { x, z } = randomSpot(s);
     if (!canPlace(s, x, z)) continue;
     place(s, x, z);
     const score = candidates(s, seat)[0]?.score ?? 0;
@@ -71,7 +74,9 @@ export function chooseShot(state, level = 'medio') {
   let shot;
   if (s.breakShot) {
     const c = s.balls[0];
-    shot = make(Math.atan2(-c.z, TABLE.L / 4 - c.x), level === 'facil' ? 3 : 4.6);
+    // saída no snooker: de leve na vermelha da ponta, para não abrir o jogo ao adversário
+    shot = s.game === 'snooker' ? make(Math.atan2(s.balls[15].z - c.z, s.balls[15].x - c.x), 2.4)
+      : make(Math.atan2(-c.z, FOOT_X - c.x), level === 'facil' ? 3 : 4.6);
   } else {
     const list = candidates(s, seat).slice(0, cfg.cands);
     if (cfg.random && list.length) {

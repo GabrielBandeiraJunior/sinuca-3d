@@ -144,12 +144,14 @@ export const lamp = mesh(new THREE.BoxGeometry(1.7, 0.06, 0.34), mat(0x14281d, 0
 
 // bolas
 const COLORS = ['#f6f1e4', '#f2b807', '#1456c4', '#d62828', '#5a2a8c', '#f26a1b', '#117a3d', '#7a1420', '#111111'];
-function ballTexture(n) {
+// snooker: bolas lisas e sem número (1-15 vermelhas, 16 a 21 as coloridas)
+const SNOOKER = ['#f6f1e4', ...Array(15).fill('#b3121b'), '#f2c200', '#117a3d', '#6b3a14', '#1456c4', '#ef7fa0', '#111111'];
+function ballTexture(n, snooker = false) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
-  const g = c.getContext('2d'), color = COLORS[n > 8 ? n - 8 : n];
-  g.fillStyle = n > 8 ? '#f6f1e4' : color; g.fillRect(0, 0, 512, 256);
-  if (n > 8) { g.fillStyle = color; g.fillRect(0, 62, 512, 132); }
-  if (n) for (const x of [128, 384]) {
+  const g = c.getContext('2d'), color = snooker ? SNOOKER[n] : COLORS[n > 8 ? n - 8 : n];
+  g.fillStyle = n > 8 && !snooker ? '#f6f1e4' : color; g.fillRect(0, 0, 512, 256);
+  if (n > 8 && !snooker) { g.fillStyle = color; g.fillRect(0, 62, 512, 132); }
+  if (n && snooker) {} else if (n) for (const x of [128, 384]) {
     g.fillStyle = '#f6f1e4'; g.beginPath(); g.arc(x, 128, 38, 0, 7); g.fill();
     g.fillStyle = '#111'; g.font = 'bold 44px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, x, 131);
   } else for (const [x, y] of [[0, 128], [128, 128], [256, 128], [384, 128], [64, 10], [64, 246]]) {
@@ -159,15 +161,30 @@ function ballTexture(n) {
   return t;
 }
 const sphere = new THREE.SphereGeometry(R, 40, 28);
-export const ballMeshes = Array.from({ length: 16 }, (_, n) => {
+export const ballMeshes = Array.from({ length: 22 }, (_, n) => {
   const m = mesh(sphere, mat(0xffffff, 0.12, { map: ballTexture(n) }), 0, R, 0, true);
   m.quaternion.setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, 0));
+  m.visible = n < 16;
   return m;
 });
+// troca o jogo de bolas (sinuca ou snooker) conforme a quantidade na mesa
+const textures = { false: ballMeshes.slice(0, 16).map(m => m.material.map), true: null };
+let set = false;
+function ballSet(snooker) {
+  if (snooker === set) return;
+  set = snooker;
+  textures.true ??= ballMeshes.map((_, n) => ballTexture(n, true));
+  ballMeshes.forEach((m, n) => {
+    const map = textures[snooker][n];
+    if (map) m.material.map = map;
+    m.visible = !!map; m.userData.fall = null;
+  });
+}
 
 // sincroniza as malhas com a física; dt > 0 também gira as bolas
 const axis = new THREE.Vector3(), dq = new THREE.Quaternion();
 export function syncBalls(balls, dt = 0) {
+  ballSet(balls.length > 16);
   for (const b of balls) {
     const m = ballMeshes[b.n];
     if (b.in) {

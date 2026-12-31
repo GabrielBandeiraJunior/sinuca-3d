@@ -1,22 +1,23 @@
 // Estado da partida e regras (bola 8 com bola de castigo)
 import { R, TABLE, makeBall, strike, step, isMoving } from './physics.js';
+import { HEAD_X, FOOT_X, newVariant, endVariant, inZone, gameName } from './variants.js';
 
-export const HEAD_X = -TABLE.L / 4, FOOT_X = TABLE.L / 4;
+export { HEAD_X, FOOT_X };
 export const groupOf = n => n >= 1 && n <= 7 ? 'lisas' : n >= 9 ? 'listradas' : null;
 
-export function newState(first = 0) {
+export function newState(first = 0, game = 'bola8') {
+  if (gameName(game) !== 'bola8') return newVariant(game, first);
   const balls = [makeBall(0, HEAD_X, 0)];
   const rows = [[1], [9, 2], [10, 8, 3], [11, 4, 12, 5], [13, 6, 14, 7, 15]];
   rows.forEach((row, i) => row.forEach((n, k) => balls.push(makeBall(n,
     FOOT_X + i * (2 * R * 0.866 + 0.0004),
     (k - i / 2) * (2 * R + 0.0004)))));
   balls.sort((a, b) => a.n - b.n);
-  return { balls, turn: first, groups: [null, null], inHand: true, breakShot: true, winner: null, msg: 'Saída: posicione a branca e jogue.' };
+  return { game: 'bola8', balls, turn: first, groups: [null, null], inHand: true, breakShot: true, winner: null, msg: 'Saída: posicione a branca e jogue.' };
 }
 
 export function canPlace(state, x, z) {
-  const lim = TABLE.L / 2 - R;
-  return Number.isFinite(x) && Number.isFinite(z) && x >= -lim && x <= HEAD_X && Math.abs(z) <= TABLE.W / 2 - R
+  return Number.isFinite(x) && Number.isFinite(z) && inZone(state, x, z)
     && state.balls.every(b => !b.in || b.n === 0 || Math.hypot(b.x - x, b.z - z) >= 2 * R);
 }
 
@@ -97,6 +98,7 @@ export function beginShot(state, shot) {
 }
 
 export function endShot(state, rec) {
+  if (state.game && state.game !== 'bola8') return endVariant(state, rec);
   const me = state.turn, op = 1 - me, isBreak = state.breakShot;
   const { first, pocketed, off } = rec;
   const down = [...pocketed, ...off];
@@ -175,7 +177,7 @@ export function playShot(state, shot, dt = 1 / 2000) {
   return { rec, time: t };
 }
 
-export const cloneState = s => ({ ...s, groups: [...s.groups], balls: s.balls.map(b => ({ ...b })) });
+export const cloneState = s => ({ ...s, groups: [...s.groups], ...(s.score && { score: [...s.score], fouls: [...s.fouls] }), balls: s.balls.map(b => ({ ...b })) });
 
 export function validShot(s) {
   return !!s && ['angle', 'power', 'side', 'top', 'elev'].every(k => Number.isFinite(s[k]))
