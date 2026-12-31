@@ -26,9 +26,9 @@ const newer = (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0;
 export const events = new EventSource('/alive'); // mantém o servidor no ar e recebe o rádio
 // consulta de novo a cada minuto, para o botão aparecer sem precisar reabrir o jogo
 let updatingNow = false;
-function checkVersion() {
-  if (updatingNow) return;
-  fetch('/version', { cache: 'no-store' }).then(r => r.json()).then(({ version, latest, friend, canUpdate }) => {
+function checkVersion(fresh) {
+  if (updatingNow) return Promise.resolve();
+  return fetch(fresh ? '/version?fresh' : '/version', { cache: 'no-store' }).then(r => r.json()).then(({ version, latest, friend, canUpdate }) => {
     if (updatingNow) return;
     if (friend) document.getElementById('friend').textContent = `Seu amigo entra por: ${friend}`;
     const update = latest && newer(latest, version);
@@ -37,10 +37,18 @@ function checkVersion() {
     document.getElementById('update').className = update ? 'new' : '';
     if (latest) document.querySelector('#update a').textContent = `⬇ Baixar a versão ${latest}`;
     if (canUpdate) autoUpdate(update && latest, version);
+    return { update, latest };
   }).catch(() => {});
 }
 checkVersion();
 setInterval(checkVersion, 60000);
+const checkButton = document.getElementById('check');
+checkButton.onclick = async () => {
+  checkButton.disabled = true; checkButton.textContent = 'Buscando...';
+  const found = await checkVersion(true);
+  checkButton.textContent = !found?.latest ? 'Não consegui consultar o GitHub' : found.update ? `Versão ${found.latest} encontrada` : 'Você já tem a mais recente';
+  setTimeout(() => { checkButton.disabled = false; checkButton.textContent = '🔄 Buscar atualização'; }, 4000);
+};
 
 // no .exe o botão atualiza o próprio jogo, sem fechar a janela
 function autoUpdate(latest, version) {

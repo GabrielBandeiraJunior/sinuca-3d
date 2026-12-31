@@ -121,6 +121,8 @@ const server = http.createServer(async (req, res) => {
   }
   if (url === '/version') {
     const ip = isLocal(req) && radminIp();
+    // o botão "Buscar atualização" consulta na hora, sem a resposta guardada (no máximo a cada 3 s)
+    if (req.url.includes('fresh') && isLocal(req) && Date.now() - checkedAt > 3000) checkedAt = 0;
     const latest = await latestRelease();
     const body = JSON.stringify({ version: pkg.version, latest, canUpdate: isExe && isLocal(req), friend: ip ? `http://${ip}:${PORT}` : null });
     return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(body);
