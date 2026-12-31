@@ -1,5 +1,6 @@
 // Novidades por versão (mais nova em cima). Acrescente a linha antes de lançar.
 export const CHANGES = [
+  ['1.18.0', ['Gráficos novos: relevo nos materiais, cantos sombreados, reflexo no piso, fachos de luz, pó no ar e desfoque de movimento', 'Cada efeito pode ser ligado ou desligado em Configurações > Gráficos']],
   ['1.17.0', ['Personagens novos, com rosto, cabelo e mãos de verdade', 'Seis roupas e dois corpos para escolher nas Configurações']],
   ['1.16.2', ['Beber e fumar: o copo e o cigarro agora vão até a boca']],
   ['1.16.1', ['Os botões do bar não aparecem mais no menu inicial']],

@@ -45,6 +45,17 @@ export function graphicsPanel(panel) {
   choice('Limite de quadros', 'fps', [[30, '30 por segundo'], [60, '60 por segundo'], [0, 'Sem limite']]);
   choice('Suavizar bordas', 'antialias', [[1, 'Ligado'], [0, 'Desligado']], true);
   choice('Placa de vídeo', 'power', [['high-performance', 'Alto desempenho'], ['default', 'Automático'], ['low-power', 'Economia de energia']], true);
+  // cada efeito de realismo liga e desliga na hora
+  import('./fx.js').then(({ FX, fx, setFx }) => {
+    title('Realismo');
+    for (const [key, label] of FX) {
+      const row = document.createElement('label'), select = document.createElement('select');
+      select.append(new Option('Ligado', 1), new Option('Desligado', 0));
+      select.value = fx[key] ? 1 : 0;
+      select.onchange = () => setFx(key, select.value === '1');
+      row.append(label, select); panel.append(row);
+    }
+  });
   const name = gpuName(), software = /swiftshader|software|basic render/i.test(name);
   panel.append(Object.assign(document.createElement('small'), {
     textContent: software ? 'Aceleração gráfica DESLIGADA: ligue nas configurações do Edge, em Sistema e desempenho.' : `Aceleração gráfica ativa: ${name.replace(/^ANGLE \((.*)\)$/, '$1').split(',').slice(0, 2).join(',')}`,

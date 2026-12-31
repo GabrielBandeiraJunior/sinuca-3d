@@ -19,6 +19,7 @@ export const OUTFITS = [
 const SKINS = [[0xffffff, 1], [0xc79a7c, 1], [0xffffff, 1.4], [0x8a6450, 1]], HAIRS = [[0x777777, 1], [0xc08a60, 1.3], [0xffd27a, 3], [0xd0603a, 1.8], [0xd8d8d8, 2.2]];
 const tint = ([hex, k]) => new THREE.Color(hex).multiplyScalar(k);
 
+export const skinSSS = { value: 1 }; // luz que atravessa a pele
 const models = []; // 0 homem, 1 mulher
 const loader = new GLTFLoader();
 ['male', 'female'].forEach((name, i) => loader.loadAsync(`./models/${name}.glb`).then(g => { models[i] = g.scene; }).catch(() => {}));
@@ -39,10 +40,10 @@ function dress(material, [, top, second, print, sleeve, bottom, short, shoe], to
   const m = material.clone(), c = v => ({ value: new THREE.Color(v) });
   const u = { top: c(top), second: c(second), bottom: c(bottom), shoe: c(shoe), tone: { value: tone }, print: { value: print }, sleeve: { value: sleeve }, shorts: { value: short } };
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, u);
+    Object.assign(sh.uniforms, u, { sss: skinSSS });
     sh.vertexShader = 'attribute vec3 wearA; attribute vec4 wearB; varying vec3 vA, vP; varying vec4 vB;\n' + sh.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n vA = wearA; vB = wearB; vP = position; transformed += objectNormal * (0.012 * smoothstep(0.35, 0.65, wearA.x + wearA.y + wearB.x + wearB.y) + 0.014 * smoothstep(0.35, 0.65, wearB.w));');
-    sh.fragmentShader = 'uniform vec3 top, second, bottom, shoe, tone; uniform int print, sleeve, shorts; varying vec3 vA, vP; varying vec4 vB;\n' + sh.fragmentShader
+    sh.fragmentShader = 'uniform float sss; float flesh = 0.0;\nuniform vec3 top, second, bottom, shoe, tone; uniform int print, sleeve, shorts; varying vec3 vA, vP; varying vec4 vB;\n' + sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         float up = vA.x + (sleeve > 0 ? vA.y : 0.0) + (sleeve > 1 ? vA.z : 0.0);
         float down = vB.x + vB.y + (shorts == 0 ? vB.z : 0.0);
@@ -52,7 +53,9 @@ function dress(material, [, top, second, print, sleeve, bottom, short, shoe], to
           if (print == 2) { float k = step(0.5, fract(vP.x * 14.0)) + step(0.5, fract(vP.y * 14.0)); shirt = mix(top, second, k * 0.45); }
           if (print == 3 && vA.y > 0.5) shirt = second;
           diffuseColor.rgb = vB.w > 0.5 ? shoe : up >= down ? shirt : bottom;
-        } else diffuseColor.rgb *= tone;`);
+        } else { diffuseColor.rgb *= tone; flesh = 1.0; }`)
+      // contorno avermelhado, como a luz espalhada por baixo da pele
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += flesh * sss * diffuseColor.rgb * vec3(0.3, 0.07, 0.04) * (0.12 + pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.0));');
   };
   m.customProgramCacheKey = () => 'roupas';
   return m;

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { renderer, scene, camera, lamp, ballMeshes, cueStick } from './scene.js';
 import { obstacles, chairs } from './bar.js';
 import { graphics, weakGpu } from './graphics.js';
+import { fx, updateFx } from './fx.js';
 import { R } from './shared/physics.js';
 
 const FLOOR = -0.8;
@@ -196,6 +197,8 @@ const screen = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new THRE
 stage.add(quad);
 const target = (samples = 0) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
 const full = target(weakGpu ? 2 : 4), a = target(), b = target();
+full.depthTexture = new THREE.DepthTexture();
+const before = new THREE.Matrix4(), current = new THREE.Matrix4();
 const vertexShader = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const shader = (uniforms, fragmentShader, extra) => new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false, ...extra });
 const bright = shader({ map: { value: null } }, `uniform sampler2D map; varying vec2 vUv;
@@ -209,9 +212,31 @@ const blur = shader({ map: { value: null }, step: { value: new THREE.Vector2() }
     }
     gl_FragColor = vec4(c, 1.0);
   }`);
-const compose = shader({ map: { value: null }, bloom: { value: null } }, `uniform sampler2D map; uniform sampler2D bloom; varying vec2 vUv;
+const compose = shader({ map: { value: null }, bloom: { value: null }, depth: { value: null }, inverse: { value: new THREE.Matrix4() }, previous: { value: new THREE.Matrix4() },
+  near: { value: 0.01 }, far: { value: 50 }, texel: { value: new THREE.Vector2() }, ao: { value: 0 }, motion: { value: 0 }, grade: { value: 0 } },
+  `uniform sampler2D map, bloom, depth; uniform mat4 inverse, previous; uniform float near, far, ao, motion, grade; uniform vec2 texel; varying vec2 vUv;
+  float dist(vec2 uv) { float z = texture2D(depth, uv).x * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
   void main() {
-    gl_FragColor = vec4(texture2D(map, vUv).rgb + texture2D(bloom, vUv).rgb * 0.55, 1.0);
+    vec3 colour = texture2D(map, vUv).rgb;
+    float d = texture2D(depth, vUv).x;
+    if (motion > 0.0) { // de onde este ponto veio no quadro anterior
+      vec4 w = inverse * vec4(vec3(vUv, d) * 2.0 - 1.0, 1.0); vec4 p = previous * (w / w.w);
+      vec2 step = (vUv - (p.xy / p.w * 0.5 + 0.5)) * motion;
+      step *= min(1.0, 0.05 / max(length(step), 0.00001));
+      for (int i = 1; i < 8; i++) colour += texture2D(map, vUv - step * (float(i) / 7.0)).rgb;
+      colour /= 8.0;
+    }
+    if (ao > 0.0) { // cantos e encostos: vizinhos mais perto da câmera escurecem o ponto
+      float z = dist(vUv), shade = 0.0, turn = fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453) * 6.28;
+      for (int i = 0; i < 12; i++) {
+        float a = turn + float(i) * 2.4, r = 6.0 + float(i) * 3.0;
+        vec2 o = vec2(cos(a), sin(a)) * r * texel / max(z * 0.45, 0.35);
+        float diff = z - 0.5 * (dist(vUv + o) + dist(vUv - o)); // o plano inclinado se anula
+        shade += smoothstep(0.004, 0.035, diff) * (1.0 - smoothstep(0.12, 0.35, diff));
+      }
+      colour *= 1.0 - ao * min(shade / 5.0, 1.0);
+    }
+    gl_FragColor = vec4(colour + texture2D(bloom, vUv).rgb * 0.55, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     vec3 c = gl_FragColor.rgb;
@@ -219,9 +244,15 @@ const compose = shader({ map: { value: null }, bloom: { value: null } }, `unifor
     c = mix(vec3(grey), c, 1.12);                       // cor um pouco mais viva
     c = (c - 0.5) * 1.05 + 0.5;                         // contraste
     c *= vec3(1.03, 1.0, 0.95);                         // tom quente de boteco
+    if (grade > 0.0) { // sombras frias, luzes quentes e curva de filme
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      c *= mix(vec3(0.88, 0.99, 1.14), vec3(1.1, 1.01, 0.86), smoothstep(0.15, 0.75, l));
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.35);
+    }
     c *= 1.0 - 0.32 * smoothstep(0.35, 0.85, distance(vUv, vec2(0.5))); // vinheta
     gl_FragColor.rgb = c;
   }`);
+const u = compose.uniforms;
 const size = new THREE.Vector2();
 function pass(material, output) {
   quad.material = material;
@@ -269,6 +300,7 @@ export function render(dt, now, winner = null) {
     shake *= Math.exp(-dt * 9);
   }
 
+  updateFx(now);
   if (!graphics.effects) { renderer.setRenderTarget(null); return renderer.render(scene, camera); }
   renderer.getDrawingBufferSize(size);
   size.multiplyScalar(sharp).round();
@@ -281,5 +313,12 @@ export function render(dt, now, winner = null) {
     blur.uniforms.map.value = a.texture; blur.uniforms.step.value.set(spread / a.width, 0); pass(blur, b);
     blur.uniforms.map.value = b.texture; blur.uniforms.step.value.set(0, spread / a.height); pass(blur, a);
   }
-  compose.uniforms.map.value = full.texture; compose.uniforms.bloom.value = a.texture; pass(compose, null);
+  camera.updateMatrixWorld();
+  current.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  u.map.value = full.texture; u.bloom.value = a.texture; u.depth.value = full.depthTexture;
+  u.inverse.value.copy(current).invert(); u.previous.value.copy(before); u.texel.value.set(1 / size.x, 1 / size.y);
+  u.near.value = camera.near; u.far.value = camera.far;
+  u.ao.value = fx.ao ? 0.45 : 0; u.motion.value = fx.motion ? 0.7 : 0; u.grade.value = fx.grade ? 1 : 0;
+  before.copy(current);
+  pass(compose, null);
 }
