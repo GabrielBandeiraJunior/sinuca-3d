@@ -7,7 +7,7 @@ import { initSound, play, rolling } from './sound.js';
 import { prefs } from './settings.js';
 import { newState, place, beginShot, endShot, cloneState, minElevation } from './shared/game.js';
 import { radio } from './bar.js';
-import { openRadio, closeRadio, setRadioRoom, radioError, enterMatch, show as showRadio } from './radio-ui.js';
+import { openRadio, closeRadio, setRadioRoom, radioError, enterMatch, leaveMatch, show as showRadio } from './radio-ui.js';
 import * as people from './people.js';
 import { graphics, applyGraphics } from './graphics.js';
 import * as effects from './effects.js';
@@ -89,6 +89,7 @@ function hud() {
   else if (state.inHand && canAct()) msg += ' (bola na mão: clique atrás da linha)';
   $('msg').textContent = msg;
   $('again').style.display = state.winner !== null && !spectator() ? 'inline-block' : 'none';
+  $('tomenu').style.display = mode && state.winner !== null ? 'inline-block' : 'none';
   buttons();
 }
 
@@ -96,7 +97,7 @@ function banner(text, win) {
   const el = $('banner');
   el.textContent = text; el.className = 'show' + (win ? ' win' : '');
   clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => { el.className = win ? 'win' : ''; }, win ? 6000 : 3500);
+  bannerTimer = setTimeout(() => { el.className = win ? 'win' : ''; }, win ? 4000 : 2500);
 }
 
 const canReplay = () => !!lastShot && !anim && !botAim && (mode !== 'bot' || state.turn === 0 || state.winner !== null);
@@ -203,6 +204,19 @@ function start(m, lv) {
   if (m === 'lan') { seat = -1; connect(); }
   announce();
   syncBalls(state.balls); faceCue(); hud();
+}
+
+// sai da mesa de vez: deixa a sala, silencia o rádio e volta para a lista de mesas
+function toMenu() {
+  mode = null;
+  leaveMatch();
+  setWalk(false); people.clearOthers(); setRadioRoom(null);
+  bot?.terminate(); botAim = anim = lastShot = replaying = null;
+  if (ws) { ws.onclose = null; ws.close(); ws = null; }
+  clearTimeout(retry); announce();
+  state = newState(); seat = 0; players = [true, true]; names = []; wins = [0, 0]; lastMsg = state.msg; $('banner').className = '';
+  syncBalls(state.balls); hud();
+  $('menu').style.display = 'flex'; listRooms();
 }
 
 function connect() {
@@ -327,6 +341,7 @@ $('smokebtn').onclick = people.smoke;
 for (const b of document.querySelectorAll('[data-drink]')) b.onclick = () => people.drink(+b.dataset.drink);
 addEventListener('contextmenu', e => { if (!e.target.closest?.('input[type=text], input:not([type])')) e.preventDefault(); });
 $('again').onclick = () => mode === 'lan' ? tell({ type: 'restart' }) : start(mode, level);
+$('tomenu').onclick = toMenu;
 $('replay').onclick = replay; $('undo').onclick = undo; $('rack').onclick = rack;
 
 const canvas = renderer.domElement, ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -R);

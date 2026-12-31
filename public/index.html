@@ -81,8 +81,8 @@
   #settings { left: 200px; top: 10px; display: none; z-index: 7; width: 300px; }
   #settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
   #settings input { width: 110px; }
-  #banner { position: fixed; top: 24%; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 800; text-align: center; max-width: 80vw; padding: 14px 26px; border-radius: 14px; background: rgba(150, 30, 30, .9); pointer-events: none; opacity: 0; transition: opacity .25s; }
-  #banner.win { background: rgba(20, 110, 70, .92); }
+  #banner { position: fixed; top: 112px; left: 50%; transform: translateX(-50%); font-size: 14px; font-weight: 600; text-align: center; width: max-content; max-width: min(460px, 70vw); padding: 6px 14px; border-radius: 8px; background: rgba(120, 30, 30, .72); pointer-events: none; opacity: 0; transition: opacity .25s; }
+  #banner.win { background: rgba(20, 100, 66, .75); }
   #banner.show { opacity: 1; }
   #name { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #456; background: #10151a; color: #eee; width: 254px; text-align: center; }
   #update { margin-top: 14px; text-align: center; font-size: 13px; color: #9aa; }
@@ -91,7 +91,7 @@
   #menu { inset: 0; border-radius: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(6, 8, 10, .85); }
   button { font: inherit; background: #1d6b45; color: #fff; border: 0; border-radius: 8px; padding: 10px 22px; cursor: pointer; }
   #menu button { width: 280px; }
-  #again { margin-top: 8px; display: none; }
+  #again, #tomenu { margin-top: 8px; padding: 7px 16px; display: none; }
   button { transition: transform .12s ease, filter .12s ease, background-color .2s ease; }
   button:hover:enabled { filter: brightness(1.18); transform: translateY(-1px); }
   button:active:enabled { transform: translateY(1px) scale(.97); }
@@ -105,7 +105,7 @@
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body>
-<div id="hud" class="box"><span class="p" id="p0"></span><span class="p" id="p1"></span><div id="msg"></div><button id="again">Jogar de novo</button></div>
+<div id="hud" class="box"><span class="p" id="p0"></span><span class="p" id="p1"></span><div id="msg"></div><button id="again">Jogar de novo</button> <button id="tomenu">Voltar ao menu</button></div>
 <div id="tools">
   <button id="gear"><img class="ic" src="icons/gear.svg" alt="">Configurações</button>
   <button id="replay" hidden><img class="ic" src="icons/replay.svg" alt="">Replay (R)</button>

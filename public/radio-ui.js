@@ -21,6 +21,12 @@ export function setRadioRoom(sendToRoom) {
 }
 // no menu o rádio fica mudo: a música é do bar, só toca para quem está numa mesa
 export function enterMatch() { inMatch = true; apply(); }
+export function leaveMatch() {
+  inMatch = false;
+  audio?.pause(); audio = fx = loaded = null;
+  yt?.stopVideo(); ytVid = null;
+  radioLight(false);
+}
 export const radioError = text => { note.textContent = text; };
 export function show(next) { state = next; receivedAt = Date.now(); draw(); apply(); }
 
@@ -157,7 +163,7 @@ async function apply() {
     else if (audio.paused) audio.play().catch(() => {});
   } else {
     const player = await youtube().catch(() => null);
-    if (!player || current()?.id !== track.id) return;
+    if (!player || !inMatch || current()?.id !== track.id) return;
     // pausado: nunca carregar, buscar ou tocar (buscar num vídeo recém-preparado faz ele começar sozinho)
     if (!state.playing) { if (ytVid === track.vid) player.pauseVideo(); }
     else if (ytVid !== track.vid) { ytVid = track.vid; player.loadVideoById({ videoId: track.vid, startSeconds: expected() }); }
