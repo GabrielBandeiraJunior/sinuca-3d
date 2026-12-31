@@ -198,7 +198,7 @@ const solos = new Map(); // mesas sem rede (bot, treino, mesmo PC): só aparecem
 const GAME = 'Sinuca brasileira';
 let nextId = 1;
 const newRoom = name => ({
-  name, created: Date.now(), members: new Set(), pass: '', kind: 'lan', lobby: null, teams: null, at: [0, 0], line: [], cup: null, radio: newRadio(), state: newState(), busyUntil: 0, starter: 0,
+  name, created: Date.now(), members: new Set(), pass: '', kind: 'lan', score: {}, lobby: null, teams: null, at: [0, 0], line: [], cup: null, radio: newRadio(), state: newState(), busyUntil: 0, starter: 0,
   // o lugar continua guardado para quem caiu, até outra pessoa precisar dele
   seats: [0, 1].map(i => ({ ws: null, token: null, name: `Jogador ${i + 1}`, wins: 0 })),
 });
@@ -207,7 +207,7 @@ const send = (ws, msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
 const all = (r, msg, except) => r.members.forEach(c => c !== except && send(c, msg));
 const info = r => ({
   players: r.seats.map(s => !!s.ws), names: r.seats.map((s, i) => r.teams?.[i].map(c => c.who).join(' & ') || s.name), wins: r.seats.map(s => s.wins),
-  line: r.line.map(c => c.who), cup: cupText(r), cupRoom: r.kind === 'cup',
+  line: r.line.map(c => c.who), cup: cupText(r), cupRoom: r.kind === 'cup', score: r.score,
   lobby: r.lobby && { teams: r.lobby.map(team => team.map(c => ({ id: c.id, name: c.who }))) },
 });
 const playing = r => r.state.winner === null && r.seats.every(s => s.ws);
@@ -266,7 +266,7 @@ function nextGame(r) {
 }
 const sync = r => all(r, { type: 'state', state: r.state, ...info(r) });
 const roomRadio = r => ({ type: 'radio', radio: { ...r.radio, pos: position(r.radio, Date.now()) } });
-const cleanName = v => String(v ?? '').replace(/[<>&"'\n\r]/g, '').trim().slice(0, 16);
+const cleanName = (v, max = 16) => String(v ?? '').replace(/[<>&"'\n\r]/g, '').trim().slice(0, max);
 
 function join(r, ws, token, name) {
   const free = s => !s.ws;
@@ -291,7 +291,7 @@ function cleanPose(m) {
     x: Math.max(-4.5, Math.min(4.5, m.x)), z: Math.max(-3.9, Math.min(3.9, m.z)), ry: m.ry,
     look: { skin: int(m.look?.skin, 0, 3), shirt: int(m.look?.shirt, 0, 7), hair: int(m.look?.hair, 0, 4), style: int(m.look?.style, 0, 2) },
     chalks: int(m.chalks, 0, 1e6),
-    shooting: !!m.shooting, ficha: !!m.ficha,
+    shooting: !!m.shooting, ficha: !!m.ficha, gesture: int(m.gesture, 0, 3), gid: int(m.gid, 0, 1e9),
     moving: !!m.moving, smoking: !!m.smoking, sit: int(m.sit, -1, 20), drink: int(m.drink, 0, 3), sips: int(m.sips, 0, 1e9), tipsy: Number.isFinite(m.tipsy) ? Math.max(0, Math.min(1, m.tipsy)) : 0,
   };
 }
@@ -332,7 +332,7 @@ wss.on('connection', ws => {
         });
       }
       if (m.type !== 'join' || typeof m.token !== 'string') return;
-      const name = cleanName(m.room) || 'Salão';
+      const name = cleanName(m.room, 24) || 'Salão';
       const pass = String(m.pass ?? '').slice(0, 16);
       if (rooms.get(name)?.pass && rooms.get(name).pass !== pass && rooms.get(name).members.size) return send(ws, { type: 'denied', text: 'Senha incorreta.' });
       if (!rooms.has(name)) {
@@ -366,6 +366,11 @@ wss.on('connection', ws => {
         if (msg.op === 'add' && radio.queue.at(-1).kind === 'yt') videoTitle(radio.queue.at(-1), changed);
       } else if (msg.op === 'add') send(ws, { type: 'radioerror', text: 'Use um link do YouTube ou um link direto de áudio (.mp3).' });
       return;
+    }
+    if (m.type === 'dart') { // só repassa onde o dardo cravou
+      if (![m.y, m.z].every(Number.isFinite) || Date.now() - (ws.threw ?? 0) < 300) return;
+      ws.threw = Date.now();
+      return all(r, { type: 'dart', name: ws.who, y: m.y, z: m.z }, ws);
     }
     if (m.type === 'chat') {
       const text = String(m.text ?? '').replace(/[<>\n\r]/g, '').trim().slice(0, 120);
@@ -426,7 +431,7 @@ wss.on('connection', ws => {
       const before = cloneState(state);
       const { time } = playShot(state, m.shot);
       r.busyUntil = Date.now() + time * 900;
-      if (state.winner !== null) { r.seats[state.winner].wins++; if (r.cup) advance(r, r.seats[state.winner].ws); }
+      if (state.winner !== null) { const champ = info(r).names[state.winner]; r.score[champ] = (r.score[champ] ?? 0) + 1; r.seats[state.winner].wins++; if (r.cup) advance(r, r.seats[state.winner].ws); }
       all(r, { type: 'shot', shot: m.shot, before, after: state, ...info(r) });
       // em dupla, depois que as bolas param, o parceiro assume a próxima vez do time que acabou de jogar
       if (r.teams?.[seat].length > 1 && state.winner === null && state.turn !== seat) setTimeout(() => {

@@ -252,6 +252,31 @@ export function clearCue() {
   }
 }
 
+// ---------- gestos da torcida: 1 aplaudir, 2 apontar, 3 zoar ----------
+export const gesture = n => { me.gesture = n; me.gid = (me.gid ?? 0) + 1; };
+export let onClap = () => {};
+export const setClapSound = f => { onClap = f; };
+function gesturePose(p, dt) {
+  if (p.gid !== p.seenGid) {
+    if (p.seenGid !== undefined || p === me) { p.gestureT = 0; if (p.gesture === 1) onClap(); }
+    p.seenGid = p.gid;
+  }
+  if (p.gestureT === undefined || (p.gestureT += dt) > 2.4 || !p.gesture) return;
+  const t = p.gestureT, k = Math.min(1, t * 4, (2.4 - t) * 4), v = (x, y, z) => new THREE.Vector3(x, y, z);
+  if (p.gesture === 1) { // palmas na frente do peito
+    const open = 0.02 + Math.abs(Math.sin(t * 12)) * 0.11;
+    reach(p, p.arms[0], -1, v(-open, 1.18, 0.3), k); reach(p, p.arms[1], 1, v(open, 1.18, 0.3), k);
+  } else if (p.gesture === 2) { // braço esticado, apontando
+    reach(p, p.arms[1], 1, v(0.12, 1.32 + Math.sin(t * 9) * 0.02, 0.62), k);
+    p.head.rotation.x += 0.08 * k;
+  } else { // zoar: mãos abanando ao lado da cabeça e o corpo pulando
+    const wave = Math.sin(t * 14) * 0.07;
+    reach(p, p.arms[0], -1, v(-0.27, 1.55 + wave, 0.08), k); reach(p, p.arms[1], 1, v(0.27, 1.55 - wave, 0.08), k);
+    p.body.position.y += Math.abs(Math.sin(t * 9)) * 0.05 * k;
+    p.head.rotation.z = Math.sin(t * 9) * 0.25 * k;
+  }
+}
+
 function animate(p, dt, firstPerson = false) {
   const sound = name => foley(name, p.x, FLOOR + 1.2, p.z);
   p.clock += dt;
@@ -334,6 +359,8 @@ function animate(p, dt, firstPerson = false) {
     p.coin.position.set(0, -0.045, 0.035); p.coin.rotation.x = Math.PI / 2; p.arms[1].hand.add(p.coin);
   }
   if (p.coin) p.coin.visible = !!p.ficha;
+  p.head.rotation.z = 0;
+  gesturePose(p, dt);
   shootPose(p, dt);
   chalkPose(p, dt);
 }
@@ -353,7 +380,7 @@ export function addOther(pose) {
   }
   p.to = pose;
   paint(p, pose.look);
-  Object.assign(p, { ficha: pose.ficha, shooting: pose.shooting, chalks: pose.chalks, moving: pose.moving, sit: pose.sit, smoking: pose.smoking, drink: pose.drink, sips: pose.sips, tipsy: pose.tipsy ?? 0 });
+  Object.assign(p, { gesture: pose.gesture, gid: pose.gid, ficha: pose.ficha, shooting: pose.shooting, chalks: pose.chalks, moving: pose.moving, sit: pose.sit, smoking: pose.smoking, drink: pose.drink, sips: pose.sips, tipsy: pose.tipsy ?? 0 });
 }
 export function removeOther(id) {
   const p = others.get(id);
@@ -422,7 +449,7 @@ export function atTable(cue, angle) {
   return { x: cue.x + dx * t, z: cue.z + dz * t, ry: Math.atan2(-dx, -dz), moving: false, sit: -1 };
 }
 
-export const pose = () => ({ chalks: me.chalks ?? 0, look: me.chosen, x: me.x, z: me.z, ry: me.ry, moving: me.moving, sit: me.sit, smoking: me.smoking, drink: me.drink, sips: me.sips, ficha: !!me.ficha, tipsy: Math.round(me.tipsy * 100) / 100 });
+export const pose = () => ({ chalks: me.chalks ?? 0, look: me.chosen, x: me.x, z: me.z, ry: me.ry, moving: me.moving, sit: me.sit, smoking: me.smoking, drink: me.drink, sips: me.sips, ficha: !!me.ficha, gesture: me.gesture ?? 0, gid: me.gid ?? 0, tipsy: Math.round(me.tipsy * 100) / 100 });
 
 export function updatePeople(dt) {
   // a tontura chega aos poucos e passa devagar (uns 4 minutos por rodada)

@@ -143,3 +143,16 @@ option:hover, option:checked { background: var(--strong); color: var(--on); }
 #walkbar #fichabtn { background: #a85057; color: #ffe8e8; }
 .cupcheck { flex-direction: row !important; align-items: center; gap: 8px !important; }
 #menu .cupcheck input { width: auto; accent-color: var(--strong); }
+#dartscore { position: fixed; left: 50%; top: 96px; transform: translateX(-50%); padding: 8px 16px; background: #181d19f2; border: 1px solid var(--primary); border-radius: 999px; font: 600 14px var(--mono); white-space: nowrap; }
+#walkbar { flex-wrap: wrap; justify-content: center; width: max-content; max-width: 96vw; }
+#walkbar #dartbtn { background: #a85057; color: #ffe8e8; }
+
+/* roda de animações: alto contraste */
+#wheel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; width: min(460px, 90vw, 76vh); aspect-ratio: 1; border-radius: 50%; background: #000000e0; border: 3px solid #fff; box-shadow: 0 20px 60px #000c; }
+#wheel button { position: absolute; transform: translate(-50%, -50%); width: 25%; height: 15%; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 14px; background: #111; color: #fff; border: 2px solid #fff; font: 700 15px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+#wheel button kbd { font: 700 11px var(--mono); color: #ffd84a; }
+#wheel button:hover, #wheel button:focus-visible { background: #ffd84a; color: #000; border-color: #ffd84a; transform: translate(-50%, -50%) scale(1.12); }
+#wheel button:hover kbd, #wheel button:focus-visible kbd { color: #000; }
+#wheelname { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 36%; text-align: center; font: 700 18px var(--head); color: #fff; pointer-events: none; }
+#walkbar #smokebtn, #walkbar [data-drink], #walkbar [data-gesture] { display: none !important; }
+#walkbar #wheelbtn { background: #ffd84a; color: #000; border-color: #ffd84a; font-weight: 700; }

@@ -9,6 +9,8 @@ import { newState, place, beginShot, endShot, cloneState, minElevation } from '.
 import { radio } from './bar.js';
 import { openRadio, closeRadio, setRadioRoom, radioError, enterMatch, leaveMatch, show as showRadio } from './radio-ui.js';
 import * as people from './people.js';
+import { openWheel, closeWheel } from './wheel.js';
+import { initFesta, setScore, chime, claps, toggleDarts, throwDart, throwingDarts, otherDart, updateFesta } from './festa.js';
 import { initFicha, setFicha, setFichaId, useFicha, updateFicha } from './ficha.js';
 import { dropBall, clearBalls, updateFloorBalls } from './floorballs.js';
 import { chalk, hold, overChalk, chalked, usedTip, dragChalk, overCube } from './chalk.js';
@@ -52,6 +54,7 @@ function useChalk() {
   me.seenChalk = me.chalks; chalking = true;
 }
 function setWalk(on) {
+  closeWheel();
   walk.on = on && !!mode;
   if (!walk.on) people.me.moving = false; // voltou à mesa andando: para o passo (e o som) na hora
   document.body.classList.toggle('walking', walk.on);
@@ -103,7 +106,9 @@ function hud() {
     $('w' + i).textContent = wins[i];
     $('p' + i).className = 'p' + (state.turn === i ? ' on' : '');
   }
-  if (state.winner !== null && !counted && mode !== 'lan' && mode !== 'treino') { counted = true; wins[state.winner]++; return hud(); }
+  if (state.winner !== null && !counted && mode !== 'lan' && mode !== 'treino') { counted = true; wins[state.winner]++;
+    const champ = mode === 'bot' && state.winner === 1 ? 'Bot' : names[state.winner] || (mode === 'bot' ? myName() || 'Você' : `Jogador ${state.winner + 1}`);
+    offlineScore[champ] = (offlineScore[champ] ?? 0) + 1; setScore(offlineScore); return hud(); }
   let msg = state.msg.replace(/Jogador ([12])/g, (_, n) => playerName(n - 1));
   if (msg !== lastMsg && !replaying) { // falta e vitória aparecem grandes no meio da tela
     lastMsg = msg;
@@ -262,6 +267,8 @@ function connect() {
     if (m.names) { names = m.names; wins = m.wins; }
     if (m.line) tableInfo(m, seat >= 0);
     if (m.type === 'welcome') setFichaId(m.id);
+    if (m.score) setScore(m.score);
+    if (m.type === 'dart') return otherDart(m);
     const table = 'lobby' in m ? m : null;
     if (m.type === 'denied') { toMenu(); return alert(m.text); }
     if (m.type === 'chat') return chatMessage(m.name, m.text);
@@ -359,6 +366,8 @@ function drawRooms() {
   if (next === drawn) return; // sem novidade: não troca os botões debaixo do mouse
   drawn = next;
   const el = (tag, text, className = '') => Object.assign(document.createElement(tag), { textContent: text, className });
+  const taken = roomData.map(r => r.name); // criar com o nome de uma mesa aberta entraria nela
+  if ($('roomname').value === suggested && taken.includes(suggested)) suggestRoom(taken);
   $('roomcount').textContent = list.length === 1 ? '1 mesa' : `${list.length} mesas`;
   $('roomlist').replaceChildren(...list.map(r => {
     const card = el('article', '', 'table'), info = el('div', '', 'info'), title = el('div', '', 'title'), actions = el('div', '', 'actions');
@@ -389,10 +398,35 @@ $('copyurl').onclick = () => navigator.clipboard?.writeText($('friend').textCont
 $('topviewbtn').onclick = () => { if (mode && !walk.on) topView = !topView; };
 $('helpbtn').onclick = () => { $('help').hidden = !$('help').hidden; };
 let cupWanted = false;
+
+// nome de mesa já preenchido, sorteado; quem quiser escreve o seu por cima
+const ROOM_NAMES = ['Proibido Acertar', 'Vale o Toba', 'Aposta a Sogrinha', 'Só os Pato', 'Vem pro Pau', 'Taco Torto', 'Caçapa do Capeta',
+  'Bola Murcha', 'Só na Cagada', 'Perdeu, Paga', 'Giz na Cara', 'Boteco do Migué', 'Mata a Preta', 'Freguês Fiel', 'Sinuca de Bico'];
+let suggested = '';
+function suggestRoom(taken = []) {
+  const free = ROOM_NAMES.filter(n => n !== suggested && !taken.includes(n));
+  $('roomname').value = suggested = free[Math.random() * free.length | 0] ?? 'Salão';
+}
+suggestRoom();
+$('roomname').onfocus = e => e.target.select();
 function enter(name, play, pass = '') { room = name; playing = play; secret = pass; watching = 0; start('lan'); }
 $('newroom').onsubmit = e => { e.preventDefault(); cupWanted = $('cuproom').checked; enter($('roomname').value.trim() || 'Salão', true, $('roompass').value); };
 initSocial(tell);
 initFicha(tell);
+initFesta(tell);
+people.setClapSound(claps);
+for (const b of document.querySelectorAll('[data-gesture]')) b.onclick = () => people.gesture(+b.dataset.gesture);
+const offlineScore = {};
+let wasMine = false;
+// avisa com som quando chega a vez de quem está neste computador (em rede ou contra o bot)
+function turnAlert() {
+  const mine = (mode === 'lan' ? seat >= 0 && players.every(Boolean) : mode === 'bot') && state.turn === (mode === 'lan' ? seat : 0) && state.winner === null && !anim;
+  if (mine && !wasMine) {
+    chime(); $('toast').textContent = 'Sua vez!';
+    setTimeout(() => { if ($('toast').textContent === 'Sua vez!') $('toast').textContent = ''; }, 2500);
+  }
+  if (!anim) wasMine = mine;
+}
 $('resume').onclick = () => { $('menu').style.display = 'none'; };
 setInterval(listRooms, 2000); listRooms();
 
@@ -415,6 +449,7 @@ function tablePoint(e) {
 }
 canvas.oncontextmenu = e => e.preventDefault();
 canvas.onpointerdown = e => {
+  if (throwingDarts()) { if (e.button === 0) throwDart(); return; }
   canvas.setPointerCapture(e.pointerId);
   drag = { button: e.button, x: e.clientX, y: e.clientY, moved: 0 };
   if (e.button === 0 && mode && !anim && !chalk.held && overChalk(aimRay(e))) drag.button = -2; // arrastando o giz
@@ -488,14 +523,17 @@ addEventListener('keydown', e => {
   // com o menu aberto o teclado não mexe no jogo, e segurar uma tecla não fica ligando e desligando
   if (k !== 'escape' && $('menu').style.display !== 'none') return;
   keys.add(k);
-  if (e.repeat && 'fervz1234'.includes(k)) return;
+  if (e.repeat && 'fervgz1234567'.includes(k)) return;
   if (k === 'f' && mode && !spectator()) setWalk(!walk.on);
   if (walk.on) {
-    if (k === 'e' && !useFicha()) people.sit();
+    if (k === 'e' && !toggleDarts() && !useFicha()) people.sit();
+    if (k >= '5' && k <= '7') people.gesture(+k - 4);
+    if ('wasd'.includes(k) && throwingDarts()) toggleDarts(false);
     if (k === '1') people.smoke();
     if (k >= '2' && k <= '4') people.drink(+k - 1);
   }
-  if (k === 'g') useChalk();
+  if (k === 'g') walk.on ? openWheel() : useChalk();
+  if (k === 'escape') closeWheel();
   if (k === 'r') replay();
   if (k === 'z') undo();
   if (k === 'v') walk.on ? setView(!walk.first) : topView = !topView;
@@ -649,6 +687,7 @@ function frame(now) {
   }
   backOff(dt, now, cue);
   turnHead();
+  const darting = updateFesta(dt, walk.on, eye, target);
   const k = snap || (walk.on && walk.first) || (drag && drag.button !== 0) ? 1 : 1 - Math.exp(-dt * 6);
   snap = false;
   camera.position.lerp(eye, k); look.lerp(target, k); camera.lookAt(look);
@@ -672,8 +711,9 @@ function frame(now) {
   people.setCueLine(cueStick.visible && stand < 0.01 ? { tip: cueStick.position.clone(), back: new THREE.Vector3(-1, 0, 0).applyQuaternion(cueStick.quaternion) } : null);
   people.updatePeople(dt);
   updateFicha(dt, walk.on);
+  turnAlert();
   people.clearCue();
-  if (hidMe) people.me.root.visible = false;
+  if (hidMe || darting) people.me.root.visible = false;
   $('chalkbtn').hidden = !mode || !chalk.held || chalking;
   const hint = walk.on ? people.seatHint() : null;
   $('sitbtn').hidden = !hint; if (hint) label($('sitbtn'), 'chair', hint);
