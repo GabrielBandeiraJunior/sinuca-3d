@@ -380,7 +380,9 @@ function drawRooms() {
       const pass = r.locked ? prompt('Senha da mesa:') : '';
       if (pass !== null) enter(r.name, play, pass);
     } });
-    if (r.kind === 'lan') actions.append(el('span', `${r.players.length}/2`), ...(full ? [] : [go('Entrar', true)]), go('Assistir', false));
+    // sala de torneio: quem entra compete, mesmo com os dois lugares da mesa ocupados; só com o torneio em andamento é que se assiste
+    if (r.cup) actions.append(r.running ? go('Assistir', false) : go('Entrar no torneio', true));
+    else if (r.kind === 'lan') actions.append(el('span', `${r.players.length}/2`), ...(full ? [] : [go('Entrar', true)]), go('Assistir', false));
     else actions.append(Object.assign(el('button', 'Assistir'), { type: 'button', onclick: () => { watching = r.id; room = r.name; playing = false; start('lan'); } }));
     card.append(info, actions);
     return card;

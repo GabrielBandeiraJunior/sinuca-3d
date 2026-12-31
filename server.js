@@ -170,7 +170,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (url === '/rooms') {
-    const list = [...rooms.values()].map(r => ({ name: r.name, kind: 'lan', cup: r.kind === 'cup', game: GAME, created: r.created, locked: !!(r.pass && r.members.size), players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }))
+    const list = [...rooms.values()].map(r => ({ name: r.name, kind: 'lan', cup: r.kind === 'cup', running: !!(r.cup && !r.cup.champion), game: GAME, created: r.created, locked: !!(r.pass && r.members.size), players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }))
       .concat([...solos.values()].map(({ watchers, last, names, ...s }) => ({ ...s, people: s.people + watchers.size })));
     return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(JSON.stringify(list));
   }
