@@ -477,7 +477,6 @@ canvas.onpointerdown = e => {
 // puxa o taco para trás (mouse para baixo) e empurra (para cima): a tacada sai quando o taco chega na branca,
 // e a velocidade do empurrão é a força
 const STROKE = { depth: 200, min: 120, max: 2600 }; // px de recuo total; px/s da tacada mais fraca e da mais forte
-let shownPower = 0, shownUntil = 0;
 function stroke(e) {
   const y = e.clientY, t = e.timeStamp;
   drag.path ??= [[drag.y, drag.at]];
@@ -494,7 +493,6 @@ function stroke(e) {
   const speed = dist / Math.max(16, time) * 1000 * prefs.power; // nunca menos que um quadro
   if (speed <= 0) return;
   const force = Math.max(0, Math.min(1, (speed - STROKE.min) / (STROKE.max - STROKE.min)));
-  shownPower = force; shownUntil = performance.now() + 2500;
   drag.button = -9; // já tacou: o resto do movimento não faz nada
   pull = 0;
   shoot(0.15 + Math.pow(force, 1.3) * (MAX_POWER - 0.15));
@@ -755,9 +753,6 @@ function frame(now) {
   }
   const blur = tipsy > 0.05 ? `blur(${(tipsy * (0.8 + 0.8 * Math.abs(Math.sin(now * 0.0006)))).toFixed(1)}px)` : '';
   if (canvas.style.filter !== blur) canvas.style.filter = blur;
-  const meter = now < shownUntil && !pull ? shownPower : pull; // depois da tacada mostra a força que saiu
-  $('fill').style.height = meter * 100 + '%';
-  $('pct').textContent = Math.round(meter * 100) + '%';
   // no modo contra o bot ele também aparece: joga inclinado na vez dele e espera encostado na sua
   if (mode === 'bot') {
     const turn = state.turn === 1 && !anim && state.winner === null;

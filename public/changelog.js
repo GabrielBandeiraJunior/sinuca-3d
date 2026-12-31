@@ -1,5 +1,6 @@
 // Novidades por versão (mais nova em cima). Acrescente a linha antes de lançar.
 export const CHANGES = [
+  ['1.18.5', ['Sai a barra de força: o taco na tela já mostra o movimento']],
   ['1.18.4', ['Bola na mão: a mesa aparece de cima com a área permitida marcada; arraste ou clique para colocar a branca', 'Tacada nova: puxe o taco e empurre; a velocidade do empurrão é a força', 'Giz: animação consertada e agora em primeira pessoa', 'Saem as partículas brancas do ar']],
   ['1.18.3', ['Sala de torneio: o botão agora diz "Entrar no torneio", para todos que chegam antes de ele começar']],
   ['1.18.2', ['Sombras das bolas como numa mesa de verdade, sem o halo escuro em volta']],

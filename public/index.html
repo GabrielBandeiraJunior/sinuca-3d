@@ -17,8 +17,6 @@
   #ball::after { content: ''; position: absolute; inset: 11%; border-radius: 50%; border: 1px dashed rgba(214, 40, 40, .7); pointer-events: none; }
   #dot { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #d62828; transform: translate(-50%, -50%); left: 50%; top: 50%; pointer-events: none; }
   #elev { width: 120px; }
-  #power { right: 14px; bottom: 14px; width: 18px; height: 180px; padding: 4px; display: flex; align-items: flex-end; }
-  #fill { width: 100%; height: 0; background: linear-gradient(#e63946, #ffd166, #06d6a0); border-radius: 5px; }
   #help { right: 14px; top: 10px; font-size: 12px; line-height: 1.6; max-width: 250px; }
   .side { top: 45%; transform: translateY(-50%); width: 92px; text-align: center; opacity: .65; }
   .side.on { opacity: 1; outline: 2px solid #ffd166; }
@@ -41,7 +39,7 @@
   #walkbar button { padding: 7px 11px; font-size: 13px; }
   #walkbar .act, #walkbar [hidden] { display: none; }
   .walking #walkbar .act:not([hidden]) { display: inline-block; }
-  .walking #spin, .walking #power, .walking #help, .walking .side { display: none; }
+  .walking #spin, .walking #help, .walking .side { display: none; }
   #rooms { display: flex; flex-direction: column; gap: 8px; width: 760px; max-width: 92vw; }
   #find, #newroom { display: flex; gap: 6px; }
   #find input, #newroom input { flex: 1; min-width: 0; }
@@ -201,7 +199,6 @@
 </div>
 <div id="spin" class="box">Ponto da tacada<div id="ball"><div id="dot"></div></div>
   Inclinação <span id="elevTxt">0°</span><br><input id="elev" type="range" min="0" max="70" value="0"></div>
-<div id="power" class="box">Força<div class="meter"><div id="fill"></div></div><span id="pct">0%</span></div>
 <div id="menu" class="box">
   <header class="wrap">
     <div class="brand"><h1>Sinuca 3D</h1> <span id="ver"></span></div>

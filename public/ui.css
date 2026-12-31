@@ -92,10 +92,6 @@ body:not(.inmatch) #topright, body:not(.inmatch) #help { display: none; }
 #ball { width: 80px; height: 80px; background: #dfe4dd; border: 2px solid var(--line); }
 #ball::after { inset: 20%; border-color: var(--hotbg); }
 #elev { width: 100%; accent-color: var(--primary); }
-#power { right: 16px; bottom: 16px; width: auto; height: auto; padding: 8px 10px; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--mute); }
-.meter { width: 16px; height: 144px; padding: 2px; display: flex; align-items: flex-end; border-radius: 999px; background: var(--field); border: 1px solid var(--line); overflow: hidden; }
-#fill { border-radius: 999px; background: linear-gradient(to top, #22c55e, #eab308 55%, #ef4444); }
-#pct { font-family: var(--mono); color: var(--text); }
 #walkbar button { background: var(--raise); }
 #walkbtn { background: var(--strong) !important; color: var(--on); }
 .walking #topright, .walking #help { display: none; }
