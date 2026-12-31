@@ -222,6 +222,7 @@ function connect() {
     else if (m.type === 'radio') return showRadio(m.radio);
     else if (m.type === 'radioerror') return radioError(m.text);
     else if (m.type === 'aim') remoteAim = m;
+    else if (m.type === 'state' && sameShot(m.state)) { players = m.players; anim.after = m.state; }
     else if (m.type === 'state') {
       const turnChanged = m.state.turn !== state.turn || m.state.breakShot !== state.breakShot;
       players = m.players; endReplay(); anim = null; state = m.state; syncBalls(state.balls);
@@ -236,9 +237,15 @@ function connect() {
   };
 }
 
+// manda para a sala só se a conexão estiver de pé (senão o envio dá erro)
+const tell = msg => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
+// o estado que chegou é o resultado da tacada que ainda está sendo mostrada?
+const sameShot = next => !!anim?.after && next.turn === anim.after.turn
+  && next.balls.every((b, i) => b.in === anim.after.balls[i].in && Math.abs(b.x - anim.after.balls[i].x) < 1e-6 && Math.abs(b.z - anim.after.balls[i].z) < 1e-6);
+
 function shoot(power) {
   const shot = { angle: yaw, power, side, top, elev };
-  if (mode === 'lan') { ws.send(JSON.stringify({ type: 'shot', shot })); pull = 0; }
+  if (mode === 'lan') { tell({ type: 'shot', shot }); pull = 0; }
   else startShot(shot);
 }
 
@@ -319,7 +326,7 @@ $('viewbtn').onclick = () => setView(!walk.first);
 $('smokebtn').onclick = people.smoke;
 for (const b of document.querySelectorAll('[data-drink]')) b.onclick = () => people.drink(+b.dataset.drink);
 addEventListener('contextmenu', e => { if (!e.target.closest?.('input[type=text], input:not([type])')) e.preventDefault(); });
-$('again').onclick = () => mode === 'lan' ? ws.send('{"type":"restart"}') : start(mode, level);
+$('again').onclick = () => mode === 'lan' ? tell({ type: 'restart' }) : start(mode, level);
 $('replay').onclick = replay; $('undo').onclick = undo; $('rack').onclick = rack;
 
 const canvas = renderer.domElement, ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -R);
@@ -373,7 +380,7 @@ canvas.onpointerup = e => {
     else if (drag.moved < 6 && state.inHand) {
       const p = tablePoint(e);
       if (p && place(state, p.x, p.z)) {
-        if (mode === 'lan') ws.send(JSON.stringify({ type: 'place', x: p.x, z: p.z }));
+        if (mode === 'lan') tell({ type: 'place', x: p.x, z: p.z });
         syncBalls(state.balls);
       }
     }
@@ -391,7 +398,10 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape' && closeRadio()) return;
   if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
   const k = e.key.toLowerCase();
+  // com o menu aberto o teclado não mexe no jogo, e segurar uma tecla não fica ligando e desligando
+  if (k !== 'escape' && $('menu').style.display !== 'none') return;
   keys.add(k);
+  if (e.repeat && 'fervz1234'.includes(k)) return;
   if (k === 'f' && mode && !spectator()) setWalk(!walk.on);
   if (walk.on) {
     if (k === 'e') people.sit();
@@ -407,10 +417,15 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+// saiu da janela (Alt+Tab): solta tudo, senão o personagem continua andando sozinho
+const letGo = () => { keys.clear(); drag = moving = null; pull = 0; };
+addEventListener('blur', letGo);
+canvas.addEventListener('pointercancel', letGo);
 
 // ---------- laço principal ----------
 const target = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3();
 let last = performance.now(), sent = 0;
+let wasRolling = false;
 function frame(now) {
   requestAnimationFrame(frame); // pedido já no começo: um erro num quadro não congela o jogo
   if (graphics.fps && now - last < 1000 / graphics.fps - 2) return;
@@ -441,6 +456,9 @@ function frame(now) {
     rolling(isMoving(state.balls) ? sum : 0);
     if (!isMoving(state.balls)) finishShot();
   }
+  // tacada interrompida (saiu da partida, caiu a conexão): o som das bolas rolando precisa parar
+  if (!anim && wasRolling) rolling(0);
+  wasRolling = !!anim;
 
   if (botAim) { // anima o taco do bot antes de jogar
     botAim.t += dt;
@@ -512,7 +530,7 @@ function frame(now) {
   }
   lamp.visible = camera.position.y < 1.4; // some quando a câmera passa da altura dela; as luzes continuam
   updateFalls(dt);
-  effects.render(dt, now, state.winner);
+  effects.render(dt, now, (replaying || state).winner); // o replay não repete o confete
 }
 
 applyGraphics();

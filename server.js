@@ -19,6 +19,8 @@ const hidden = isExe || process.argv.includes('--hidden'); // sem janela: encerr
 const updated = !!process.env.SINUCA_UPDATED; // reiniciado pela atualização: a janela já está aberta
 const autoOpen = (hidden || process.argv.includes('--open')) && !process.env.SINUCA_NO_OPEN && !updated;
 const isLocal = req => /^(::1|(::ffff:)?127\.)/.test(req.socket.remoteAddress);
+// a própria página do jogo neste PC (vale localhost e 127.0.0.1)
+const ownPage = req => isLocal(req) && [`localhost:${PORT}`, `127.0.0.1:${PORT}`].includes(req.headers.host);
 const radminIp = () => Object.values(networkInterfaces()).flat().find(i => i.family === 'IPv4' && i.address.startsWith('26.'))?.address;
 
 // cada página aberta neste PC mantém uma conexão; sem nenhuma por um tempo, o servidor fecha
@@ -103,7 +105,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url === '/update') {
     // só a própria página do jogo neste PC: outro site não consegue enviar este cabeçalho
-    if (req.method !== 'POST' || !isExe || !isLocal(req) || req.headers['x-sinuca'] !== '1' || req.headers.host !== `localhost:${PORT}`) return res.writeHead(403).end();
+    if (req.method !== 'POST' || !isExe || !ownPage(req) || req.headers['x-sinuca'] !== '1') return res.writeHead(403).end();
     if (updating) return res.writeHead(409).end();
     updating = true;
     try {
@@ -124,7 +126,7 @@ const server = http.createServer(async (req, res) => {
     // o botão "Buscar atualização" consulta na hora, sem a resposta guardada (no máximo a cada 3 s)
     if (req.url.includes('fresh') && isLocal(req) && Date.now() - checkedAt > 3000) checkedAt = 0;
     const latest = await latestRelease();
-    const body = JSON.stringify({ version: pkg.version, latest, canUpdate: isExe && isLocal(req), friend: ip ? `http://${ip}:${PORT}` : null });
+    const body = JSON.stringify({ version: pkg.version, latest, canUpdate: isExe && ownPage(req), exe: isExe, friend: ip ? `http://${ip}:${PORT}` : null });
     return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(body);
   }
   const name = url === '/' ? 'index.html' : url.slice(1);
@@ -240,7 +242,7 @@ wss.on('connection', ws => {
     if (state.turn !== seat || state.winner !== null || Date.now() < r.busyUntil) return;
     if (m.type === 'aim' && ['angle', 'pull', 'elev', 'side', 'top'].every(k => Number.isFinite(m[k]))) {
       all(r, { type: 'aim', angle: m.angle, pull: m.pull, elev: m.elev, side: m.side, top: m.top }, ws);
-    } else if (m.type === 'place' && place(state, m.x, m.z)) {
+    } else if (m.type === 'place' && Number.isFinite(m.x) && Number.isFinite(m.z) && place(state, m.x, m.z)) {
       sync(r);
     } else if (m.type === 'shot' && validShot(m.shot)) {
       const before = cloneState(state);

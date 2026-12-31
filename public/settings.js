@@ -29,7 +29,7 @@ export const events = new EventSource('/alive'); // mantém o servidor no ar e r
 let updatingNow = false;
 function checkVersion(fresh) {
   if (updatingNow) return Promise.resolve();
-  return fetch(fresh ? '/version?fresh' : '/version', { cache: 'no-store' }).then(r => r.json()).then(({ version, latest, friend, canUpdate }) => {
+  return fetch(fresh ? '/version?fresh' : '/version', { cache: 'no-store' }).then(r => r.json()).then(({ version, latest, friend, canUpdate, exe }) => {
     if (updatingNow) return;
     if (friend) document.getElementById('friend').textContent = `Seu amigo entra por: ${friend}`;
     const update = latest && newer(latest, version);
@@ -37,7 +37,12 @@ function checkVersion(fresh) {
     document.getElementById('version').textContent = update ? `Versão ${version}. Há uma nova: ${latest}` : `Versão ${version}`;
     document.getElementById('update').className = update ? 'new' : '';
     if (latest) label(document.querySelector('#update a'), 'download', `Baixar a versão ${latest}`);
+    const link = document.querySelector('#update a');
     if (canUpdate) autoUpdate(update && latest, version);
+    else if (exe) { // aberto pelo link: quem atualiza é o PC que está com o jogo, nada para baixar aqui
+      link.hidden = true;
+      document.getElementById('version').textContent += ' (atualize pelo Sinuca.exe do PC que abriu o jogo)';
+    } else link.hidden = false; // rodando pelo código-fonte
     return { update, latest };
   }).catch(() => {});
 }
