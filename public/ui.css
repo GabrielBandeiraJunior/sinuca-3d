@@ -191,7 +191,7 @@ body.touch canvas, body.touch #strokepad, body.touch #touchbar button, body.touc
 body.touch.inmatch #strokepad { display: flex; align-items: center; justify-content: center; text-align: center; position: fixed; right: 8px; top: 30%; height: 45%; width: 74px; z-index: 20; border: 1px dashed #ffffff55; border-radius: 12px; background: #0006; font-size: 11px; color: #ffffffaa; }
 body.touch.inmatch.walking #strokepad { display: none; }
 body.touch.inmatch #touchbar { display: flex; gap: 6px; position: fixed; left: 50%; transform: translateX(-50%); bottom: 6px; z-index: 21; }
-body.touch.inmatch.walking #walkpad { display: grid; grid-template: 'x w y' 'a s d' / repeat(3, 52px); gap: 4px; position: fixed; left: 8px; bottom: 60px; z-index: 21; }
+body.touch.inmatch.walking #walkpad { display: grid; grid-template-areas: 'x w y' 'a s d'; grid-template-columns: repeat(3, 52px); gap: 4px; position: fixed; left: 8px; bottom: 60px; z-index: 21; }
 #walkpad button { height: 46px; } #walkpad [data-key=w] { grid-area: w; } #walkpad [data-key=a] { grid-area: a; } #walkpad [data-key=s] { grid-area: s; } #walkpad [data-key=d] { grid-area: d; }
 body.touch #help { display: none !important; }
 @media (max-width: 760px), (max-height: 500px) {
@@ -206,3 +206,4 @@ body.lesson .side { display: none !important; }
 body.touch #spin { transform: scale(.65); transform-origin: bottom left; }
 body.touch #helpbtn { display: none; }
 @media (max-width: 760px), (max-height: 500px) { #menu { background: #0b0d10f2; } }
+body.touch.walking #walkbar { bottom: 58px; }
