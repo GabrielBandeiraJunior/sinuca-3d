@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { renderer, scene, camera, lamp, ballMeshes, cueStick } from './scene.js';
 import { obstacles, chairs } from './bar.js';
-import { graphics, weakGpu, setLevel } from './graphics.js';
+import { graphics, weakGpu, setLevel, minimal, refreshMaterials } from './graphics.js';
 import { fx, updateFx } from './fx.js';
 import { R } from './shared/physics.js';
 
@@ -20,10 +20,12 @@ const soft = canvasTexture(128, 128, g => {
   fade.addColorStop(0, '#000f'); fade.addColorStop(0.55, '#0009'); fade.addColorStop(1, '#0000');
   g.fillStyle = fade; g.fillRect(0, 0, 128, 128);
 });
+const ornaments = []; // enfeites que o nível mínimo esconde: camadas transparentes pesam quando o processador desenha
 const flatPlane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 function blob(w, d, x, y, z, opacity) {
   const m = new THREE.Mesh(flatPlane, new THREE.MeshBasicMaterial({ map: soft, transparent: true, opacity, depthWrite: false }));
   m.scale.set(w, 1, d); m.position.set(x, y, z); scene.add(m);
+  ornaments.push(m);
   return m;
 }
 for (const o of obstacles) {
@@ -31,7 +33,9 @@ for (const o of obstacles) {
   else blob((o.x1 - o.x0) * 1.35, (o.z1 - o.z0) * 1.5, (o.x0 + o.x1) / 2, FLOOR + 0.002, (o.z0 + o.z1) / 2, 0.6);
 }
 for (const c of chairs) blob(0.7, 0.7, c.x, FLOOR + 0.004, c.z, 0.45);
+ornaments.length = 0; // a sombra das bolas fica
 const ballShadows = ballMeshes.map(() => blob(R * 1.8, R * 1.8, 0, 0.0008, 0, 0.35));
+ornaments.length -= ballShadows.length;
 
 // ---------- relevo: a própria textura vira ranhura, rejunte e veio ----------
 scene.traverse(o => {
@@ -71,6 +75,7 @@ const far = drops.clone(); far.repeat.set(2, 2); // segunda camada, mais longe e
 for (const [map, z, opacity] of [[far, 3.946, 0.45], [drops, 3.943, 0.9]]) {
   const rain = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 2.14), new THREE.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false }));
   rain.position.set(1.8, FLOOR + 1.08, z); rain.rotation.y = Math.PI; scene.add(rain);
+  ornaments.push(rain);
 }
 
 // ---------- tremor e anel da caçapa ----------
@@ -270,11 +275,11 @@ let sharp = 1, time = 0, count = 0, calm = 0;
 // no automático, se mesmo desenhando menor continuar abaixo de 35 quadros, desce um nível
 let since = performance.now(), previous = since, struggling = 0;
 function lower(average) {
-  if (graphics.quality !== 'auto' || graphics.level === 'leve' || document.hidden || performance.now() - since < 10000) return;
+  if (graphics.quality !== 'auto' || graphics.level === 'minimo' || document.hidden || performance.now() - since < 10000) return;
   struggling = average > 1 / Math.min(35, (graphics.fps || 60) * 0.8) ? struggling + 1 : 0;
   if (struggling < 5) return;
   struggling = 0; since = performance.now(); sharp = 1;
-  setLevel(graphics.level === 'talo' ? 'medio' : 'leve');
+  setLevel({ talo: 'medio', medio: 'leve' }[graphics.level] ?? 'minimo');
   const toast = document.getElementById('toast');
   toast.textContent = 'Gráficos reduzidos para o jogo ficar leve. Mude em Configurações > Gráficos.';
   setTimeout(() => { toast.textContent = ''; }, 5000);
@@ -282,7 +287,7 @@ function lower(average) {
 function adapt() {
   // tempo de verdade: o dt do jogo é limitado e faria um PC muito lento demorar minutos para ser notado
   const t = performance.now(), dt = Math.min(1, (t - previous) / 1000); previous = t;
-  if (!graphics.auto) return void (sharp = 1);
+  if (!graphics.auto || minimal()) return void (sharp = 1); // no mínimo a resolução é fixa
   time += dt; count++;
   if (time < 1) return;
   const slow = time / count > 1.18 / (graphics.fps || 60);
@@ -296,15 +301,28 @@ function adapt() {
   time = count = 0;
 }
 
+// ---------- nível mínimo: só desenha de novo quando algo se mexe ----------
+let drawn = [], drawnAt = 0;
+function changed(now) {
+  const pose = [camera.fov, renderer.domElement.width, renderer.domElement.height, ...camera.position.toArray(), ...camera.quaternion.toArray(), ...cueStick.rotation.toArray().slice(0, 3)];
+  for (const o of scene.children) pose.push(o.position.x, o.position.y, o.position.z, o.rotation.y, o.visible ? 1 : 0);
+  const idle = now - drawnAt > 250; // parado, quatro vezes por segundo (respiração, rádio, quadros novos)
+  if (!idle && pose.length === drawn.length && pose.every((v, i) => Math.abs(v - drawn[i]) < 0.001)) return false;
+  if (idle) refreshMaterials();
+  drawn = pose; drawnAt = now;
+  return true;
+}
+
 export function render(dt, now, winner = null) {
   refreshShadows(); adapt();
-  animateExtras(dt, now, winner);
+  if (!minimal()) animateExtras(dt, now, winner);
   ballMeshes.forEach((ball, i) => {
     const shadow = ballShadows[i], height = ball.position.y - R;
     shadow.visible = ball.visible && height > -0.005;
     shadow.position.x = ball.position.x; shadow.position.z = ball.position.z;
     shadow.material.opacity = 0.35 * Math.max(0, 1 - height * 8); // bola no ar: sombra some
   });
+  if (minimal()) { updateFx(now); if (changed(now)) { renderer.setRenderTarget(null); renderer.render(scene, camera); } return; }
   drops.offset.y = (now * 0.0016) % 1; far.offset.y = (now * 0.0009) % 1;
   const flicker = Math.sin(now * 0.021) * Math.sin(now * 0.0017) > 0.93 ? 0.35 : 1; // o neon falha de vez em quando
   neon.material.color.setScalar(2.6 * flicker); neonLight.intensity = 2.2 * flicker;
@@ -336,3 +354,5 @@ export function render(dt, now, winner = null) {
   before.copy(current);
   pass(compose, null);
 }
+
+(scene.userData.onGraphics ??= []).push(low => ornaments.forEach(o => { o.visible = !low; }));

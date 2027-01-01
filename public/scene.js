@@ -73,7 +73,7 @@ for (const p of POCKETS) {
   const out = Math.atan2(Math.sign(p.z), Math.sign(p.x));
   mesh(new THREE.TorusGeometry(p.r, 0.007, 10, 32, Math.PI).rotateZ(out - Math.PI / 2).rotateX(Math.PI / 2), mat(0x1a1a1a, 0.4), p.x, 0.043, p.z, true);
 }
-mesh(new THREE.PlaneGeometry(0.004, TABLE.W).rotateX(-Math.PI / 2), mat(0xbfd8cc, 0.9, { transparent: true, opacity: 0.5 }), -TABLE.L / 4, 0.0004, 0);
+export const headLine = mesh(new THREE.PlaneGeometry(0.004, TABLE.W).rotateX(-Math.PI / 2), mat(0xbfd8cc, 0.9, { transparent: true, opacity: 0.5 }), -TABLE.L / 4, 0.0004, 0);
 
 // tabelas de borracha forradas: cada trecho reto vira um prisma entre o bico e a madeira
 function cushionShape(a, b, c, d) {

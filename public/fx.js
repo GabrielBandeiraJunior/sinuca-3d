@@ -174,7 +174,7 @@ function apply() {
   shell.visible = fx.shell;
   floorMirror.visible = fx.mirror;
   if (fx.hdri && !captured) capture();
-  scene.environment = fx.hdri ? captured : studio;
+  scene.environment = graphics.simple === 2 ? null : fx.hdri ? captured : studio;
   scene.environmentIntensity = fx.hdri ? 0.8 : 0.7;
   renderer.shadowMap.type = fx.soft ? PCF : THREE.BasicShadowMap;
   scene.traverse(o => {

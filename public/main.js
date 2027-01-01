@@ -20,7 +20,7 @@ import { dropBall, clearBalls, updateFloorBalls } from './floorballs.js';
 import { chalk, hold, overChalk, chalked, usedTip, dragChalk, overCube } from './chalk.js';
 import { aimRay } from './frames.js';
 import { initSocial, socialRoom, chatMessage, tableInfo } from './social.js';
-import { graphics, applyGraphics } from './graphics.js';
+import { graphics, applyGraphics, minimal } from './graphics.js';
 import * as effects from './effects.js';
 import { initAccount, ticket, reportSolo, URL_ as ACCOUNTS } from './account.js';
 import { initProfile, refreshProfileButton } from './profile.js';
@@ -898,7 +898,7 @@ function frame(now) {
     camera.rotateY(Math.sin(now * 0.0007) * 0.035 * tipsy);
     camera.rotateX(Math.sin(now * 0.0009) * 0.02 * tipsy);
   }
-  const blur = tipsy > 0.05 ? `blur(${(tipsy * (0.8 + 0.8 * Math.abs(Math.sin(now * 0.0006)))).toFixed(1)}px)` : '';
+  const blur = tipsy > 0.05 && !minimal() ? `blur(${(tipsy * (0.8 + 0.8 * Math.abs(Math.sin(now * 0.0006)))).toFixed(1)}px)` : '';
   if (canvas.style.filter !== blur) canvas.style.filter = blur;
   // no modo contra o bot ele também aparece: joga inclinado na vez dele e espera encostado na sua
   if (mode === 'bot') {

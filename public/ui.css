@@ -207,3 +207,7 @@ body.touch #spin { transform: scale(.65); transform-origin: bottom left; }
 body.touch #helpbtn { display: none; }
 @media (max-width: 760px), (max-height: 500px) { #menu { background: #0b0d10f2; } }
 body.touch.walking #walkbar { bottom: 58px; }
+
+/* qualidade mínima: sem desfoque nem animação de entrada, que pesam sem placa de vídeo */
+body.minimal #settingsback { backdrop-filter: none; background: rgba(5, 8, 6, .86); }
+body.minimal #menu > *, body.minimal #settings, body.minimal #radio, body.minimal #queue li, body.minimal #walkbar button { animation: none; }

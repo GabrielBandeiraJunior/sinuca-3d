@@ -212,3 +212,38 @@ function mergeStatic(roots) {
   }
 }
 mergeStatic(scene.children.filter(o => !before.has(o)));
+
+// ---------- nível mínimo: todo o cenário de cor lisa vira um desenho só, com a cor gravada em cada ponto ----------
+const scenery = scene.children.filter(o => !before.has(o));
+let flatParts = null, single = null;
+function compact(low) {
+  if (low && !single) {
+    flatParts = [];
+    const visit = o => {
+      if (o === radio) return;
+      const m = o.userData.full || o.material;
+      if (o.isMesh && m.isMeshStandardMaterial && !m.map && !m.transparent && o.visible && o.geometry.index) flatParts.push(o);
+      o.children.forEach(visit);
+    };
+    scenery.forEach(visit);
+    scene.updateMatrixWorld(true);
+    const position = [], color = [], index = [];
+    for (const o of flatParts) {
+      const g = o.geometry.clone().applyMatrix4(o.matrixWorld), c = (o.userData.full || o.material).color, base = position.length / 3;
+      for (const v of g.attributes.position.array) position.push(v);
+      for (let i = 0; i < g.attributes.position.count; i++) color.push(c.r * 0.85, c.g * 0.85, c.b * 0.85);
+      for (const i of g.index.array) index.push(base + i);
+      g.dispose();
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+    geometry.setIndex(index);
+    single = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true }));
+    single.userData.asis = true; scene.add(single);
+  }
+  if (!single) return;
+  single.visible = low;
+  for (const o of flatParts) o.visible = !low;
+}
+(scene.userData.onGraphics ??= []).push(compact);
