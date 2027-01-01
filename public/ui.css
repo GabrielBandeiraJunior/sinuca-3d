@@ -161,3 +161,6 @@ body:not(.walking) #walkbar #wheelbtn { display: none; }
 #tutorial[hidden] { display: none; }
 body:has(#menu:not([style*="display: none"])) #tutorial { display: none; }
 #solo label.wide { display: block; grid-column: 1 / -1; background: none; border: 0; padding: 0; }
+#accountbox { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+#accountbox small { color: var(--mute); }
+#name[readonly] { opacity: .75; }

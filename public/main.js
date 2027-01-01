@@ -22,6 +22,7 @@ import { aimRay } from './frames.js';
 import { initSocial, socialRoom, chatMessage, tableInfo } from './social.js';
 import { graphics, applyGraphics } from './graphics.js';
 import * as effects from './effects.js';
+import { initAccount } from './account.js';
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 2000, MAX_POWER = 6;
@@ -37,6 +38,7 @@ const token = sessionStorage.token ??= Math.random().toString(36).slice(2) + Dat
 const myName = () => $('name').value.replace(/[<>&"']/g, '').trim().slice(0, 16);
 $('name').value = localStorage.name || '';
 $('name').oninput = () => { localStorage.name = myName(); };
+initAccount();
 
 // passear pelo bar: câmera atrás do seu personagem
 const walk = people.walk;
