@@ -102,6 +102,8 @@ export const privacy = doc('Privacidade do Sinuca 3D', `<p>A conta serve só par
 <li>um resumo criptográfico da senha e do código de backup (os originais não são guardados);</li>
 <li>quem entra com o Google: um identificador da conta e o primeiro nome. Não pedimos nem guardamos e-mail, contatos ou arquivos;</li>
 <li>as sessões abertas, por até 90 dias;</li>
+<li>suas partidas (jogo, adversários, resultado, bolas e data), a pontuação do ranking, a lista de amigos, a hora em que você esteve online pela última vez, em que sala está, e as preferências do jogo;</li>
 <li>a contagem de tentativas de login e cadastro, junto com o endereço de internet, para bloquear abusos.</li></ul>
+<p>Na voz das salas, o serviço guarda por alguns segundos o apelido e os dados de conexão para um PC encontrar o outro. O áudio vai direto entre os jogadores e não é gravado.</p>
 <p>Os dados ficam no serviço da Cloudflare e não são vendidos nem compartilhados para publicidade.</p>
 <p>Para pedir a exclusão da sua conta, abra um pedido em <a href="https://github.com/GabrielBandeiraJunior/sinuca-3d/issues">github.com/GabrielBandeiraJunior/sinuca-3d/issues</a> informando o nome de usuário.</p>`);

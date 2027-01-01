@@ -62,7 +62,8 @@ export const events = new EventSource('/alive'); // mantém o servidor no ar e r
 let updatingNow = false;
 function checkVersion(fresh) {
   if (updatingNow) return Promise.resolve();
-  return fetch(fresh ? '/version?fresh' : '/version', { cache: 'no-store' }).then(r => r.json()).then(({ version, latest, friend, canUpdate, exe }) => {
+  return fetch(fresh ? '/version?fresh' : '/version', { cache: 'no-store' }).then(r => r.json()).then(({ version, latest, friend, phone, canUpdate, exe }) => {
+    document.getElementById('phone').textContent = phone ? `No celular, na mesma rede Wi-Fi: ${phone}` : '';
     if (updatingNow) return;
     document.getElementById('friend').textContent = friend || location.origin;
     const update = latest && newer(latest, version);

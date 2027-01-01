@@ -3,7 +3,7 @@
 import { R, TABLE, makeBall } from './physics.js';
 
 export const HEAD_X = -TABLE.L / 4, FOOT_X = TABLE.L / 4;
-export const GAMES = { bola8: 'Bola 8', bola9: 'Bola 9', bola10: 'Bola 10', straight: '14.1 contínua', snooker: 'Snooker' };
+export const GAMES = { bola8: 'Bola 8', bola9: 'Bola 9', bola10: 'Bola 10', straight: '14.1 contínua', snooker: 'Snooker', matamata: 'Mata-mata' };
 export const gameName = g => GAMES[g] ? g : 'bola8';
 export const STRAIGHT_TARGET = 30;
 
@@ -25,13 +25,25 @@ function rack(game) {
   }
   const rows = game === 'bola9' ? [[1], [2, 3], [4, 9, 5], [6, 7], [8]]
     : game === 'bola10' ? [[1], [2, 3], [4, 10, 5], [6, 7, 8, 9]]
+    : game === 'matamata' ? [[1], [6, 11], [12, 2, 7], [3, 8, 13, 9], [14, 10, 15, 4, 5]]
     : [[1], [9, 2], [10, 8, 3], [11, 4, 12, 5], [13, 6, 14, 7, 15]];
   const balls = [makeBall(0, HEAD_X, 0), ...pyramid(FOOT_X, rows)];
   for (let n = 1; n < 16; n++) if (!balls.some(b => b.n === n)) balls.push(out(n));
   return balls.sort((a, b) => a.n - b.n);
 }
 
-export function newVariant(game, first) {
+// mata-mata: de 3 a 5 jogadores, cada um com as suas bolas; as que sobram da divisão são neutras
+export const share = n => Math.floor(15 / n);
+export const owner = (state, ball) => ball >= 1 && ball <= share(state.players) * state.players ? Math.floor((ball - 1) / share(state.players)) : -1;
+export const ballsOf = (state, i) => state.balls.filter(b => b.in && b.n && owner(state, b.n) === i).map(b => b.n);
+export const nextPlayer = (state, from = state.cur) => { for (let k = 1; k <= state.players; k++) { const i = (from + k) % state.players; if (ballsOf(state, i).length) return i; } return from; };
+// quem joga fica no lugar 0 quando é o primeiro da lista, e no lugar 1 quando é outro (contra o bot, os outros são bots)
+const setTurn = (state, i) => { state.cur = i; state.turn = i ? 1 : 0; };
+export function newVariant(game, first, players = 3) {
+  if (game === 'matamata') {
+    const n = Math.max(3, Math.min(5, players | 0));
+    return { game, players: n, cur: 0, balls: rack(game), turn: 0, groups: [null, null], inHand: true, breakShot: true, winner: null, anywhere: false, msg: 'Saída: posicione a branca e jogue.' };
+  }
   return { game, balls: rack(game), turn: first, groups: [null, null], inHand: true, breakShot: true, winner: null,
     anywhere: false, score: [0, 0], fouls: [0, 0], on: 'red', msg: 'Saída: posicione a branca e jogue.' };
 }
@@ -55,6 +67,7 @@ const lowestColour = state => COLOURS.find(c => state.balls[c].in);
 export function legal(state) {
   const on = alive(state);
   if (state.game === 'bola9' || state.game === 'bola10') return on.slice(0, 1);
+  if (state.game === 'matamata') return on.filter(b => owner(state, b.n) !== state.cur);
   if (state.game === 'snooker') {
     if (state.on === 'colour') return on.filter(b => b.n >= 16);
     if (state.on === 'red') { const r = reds(state); return r.length ? r : on.filter(b => b.n === lowestColour(state)); }
@@ -97,6 +110,7 @@ export function endVariant(state, rec) {
   state.breakShot = false; state.inHand = false; state.anywhere = false;
   for (const b of state.balls) b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0;
   if (state.game === 'snooker') return snooker(state, rec, cueDown, down);
+  if (state.game === 'matamata') return matamata(state, rec, cueDown);
 
   // o que podia ser tocado primeiro, olhando a mesa de antes da tacada
   const low = Math.min(...alive(state).map(b => b.n), ...down);
@@ -123,6 +137,40 @@ export function endVariant(state, rec) {
   if (!keep) state.turn = op;
   state.msg = keep ? `Boa! ${name(state.turn)} continua.` : `Vez do ${name(state.turn)}.`;
   return state;
+}
+
+// só um jogador com bolas: acabou
+function lastStanding(state) {
+  const alive_ = [...Array(state.players).keys()].filter(i => ballsOf(state, i).length);
+  if (alive_.length > 1) return false;
+  finish(state, alive_[0] ?? state.cur, 'foi o último com bolas na mesa.');
+  return true;
+}
+function matamata(state, rec, cueDown) {
+  const me = state.cur, { first, pocketed, off } = rec;
+  const before = [...Array(state.players).keys()].filter(i => [...ballsOf(state, i), ...[...pocketed, ...off].filter(n => owner(state, n) === i)].length);
+  const foul = cueDown ? 'branca encaçapada' : first === null ? 'não acertou nenhuma bola' : owner(state, first) === me ? 'bateu primeiro numa bola sua'
+    : rec.doubleHit ? 'bi-toque' : off.some(n => n) ? 'bola fora da mesa' : null;
+  for (const n of off) if (n) respot(state, n, FOOT_X, 0);
+  let note = '';
+  if (foul) {
+    const mine = ballsOf(state, me)[0];
+    if (mine) { state.balls[mine].in = false; note = ` Castigo: sai a sua bola ${mine}.`; }
+  }
+  if (cueDown) cueBack(state);
+  const gone = before.filter(i => !ballsOf(state, i).length);
+  if (gone.length) note += ` ${gone.map(name).join(' e ')} fora do jogo.`;
+  if (lastStanding(state)) return state;
+  const keep = !foul && pocketed.some(n => n && owner(state, n) !== me) && ballsOf(state, me).length;
+  if (!keep) setTurn(state, nextPlayer(state));
+  state.msg = foul ? `Falta: ${foul}.${note} Vez do ${name(state.cur)}.` : keep ? `Boa!${note} ${name(me)} continua.` : `${note} Vez do ${name(state.cur)}.`.trim();
+  return state;
+}
+// alguém saiu da sala no meio do mata-mata: as bolas dele saem da mesa
+export function dropPlayer(state, i) {
+  for (const n of ballsOf(state, i)) state.balls[n].in = false;
+  if (lastStanding(state)) return;
+  if (state.cur === i) setTurn(state, nextPlayer(state));
 }
 
 function straight(state, me, foul, cueDown, pocketed, off) {

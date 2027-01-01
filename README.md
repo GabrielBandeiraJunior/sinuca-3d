@@ -49,6 +49,15 @@ A mesa fica num boteco, com uma mesinha e um rádio ao lado. Clique com o **bot�
 - **Efeitos visuais:** brilho das luzes, cor de boteco, sombras de contato, relevo, neon, chuva na porta, tremor nas tacadas fortes, rastro das bolas, anel na caçapa, confete na vitória, facho de luz, poeira no ar, mariposas e ventilador de teto. Dá para desligar em Configurações.
 - **⚙ Configurações:** resolução, sombras, limite de quadros, suavização, placa de vídeo, controles e volumes.
 
+## Conta, voz, celular e instalação
+
+- **Perfil (com conta):** estatísticas, histórico, ranking e amigos. Só partidas 1 contra 1 em rede, com os dois na conta, mudam os pontos.
+- **Mata-mata:** escolha em "Jogo". De 3 a 5 jogadores; vence o último que ainda tiver bolas.
+- **Lições de efeito:** botão no menu.
+- **Voz na sala:** abre uma janela do serviço de contas; o áudio vai direto entre os jogadores.
+- **Celular:** na mesma rede Wi-Fi de quem hospeda, abra o endereço mostrado no menu. O Radmin VPN não existe no celular.
+- **Instalar:** no `.exe`, o botão "Instalar neste PC" copia o jogo e cria os atalhos.
+
 ## Jogar em rede (Radmin VPN)
 
 1. Os dois abrem o Radmin VPN e entram na mesma rede.

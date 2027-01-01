@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Sinuca 3D</title>
 <link rel="icon" href="/icon.ico">
 <style>
@@ -199,11 +200,26 @@
 </div>
 <div id="spin" class="box">Ponto da tacada<div id="ball"><div id="dot"></div></div>
   Inclinação <span id="elevTxt">0°</span><br><input id="elev" type="range" min="0" max="70" value="0"></div>
+<div id="profile" class="box" hidden>
+  <div class="panel">
+    <header><h2>Perfil</h2><button id="profileclose" type="button" class="soft">Fechar</button></header>
+    <p id="profilehead"></p>
+    <nav><button type="button" data-tab="stats">Estatísticas</button><button type="button" data-tab="history">Histórico</button><button type="button" data-tab="ranking">Ranking</button><button type="button" data-tab="friends">Amigos</button></nav>
+    <div id="profilebody"></div>
+  </div>
+</div>
+<div id="lesson" class="box" hidden><b id="lessontitle"></b><p id="lessontext"></p><p id="lessonresult"></p><div><button id="lessonagain" type="button">Repetir</button> <button id="lessonnext" type="button">Próxima lição</button></div></div>
+<div id="strokepad">Puxe para baixo<br>e empurre<br>para tacar</div>
+<div id="touchbar">
+  <button type="button" data-key="v">Vista</button><button type="button" data-key="f">Andar</button><button type="button" data-key="e">Usar</button><button type="button" data-key="Escape">Menu</button>
+</div>
+<div id="walkpad"><button type="button" data-key="w">▲</button><button type="button" data-key="a">◀</button><button type="button" data-key="s">▼</button><button type="button" data-key="d">▶</button></div>
+<div id="matchbar"><button id="matastart" type="button" hidden>Começar mata-mata</button> <button id="voicebtn" type="button" hidden>Voz na sala</button></div>
 <div id="menu" class="box">
   <header class="wrap">
     <div class="brand"><h1>Sinuca 3D</h1> <span id="ver"></span></div>
     <label class="player">Jogador <span class="field"><img class="ic" src="icons/person.svg" alt=""><input id="name" maxlength="16" placeholder="Seu apelido"></span></label>
-    <div id="accountbox"><button id="account" type="button" class="soft" hidden></button><small id="accountnote"></small></div>
+    <div id="accountbox"><div><button id="profilebtn" type="button" class="soft" hidden>Perfil</button> <button id="account" type="button" class="soft" hidden></button></div><small id="accountnote"></small></div>
   </header>
   <main class="wrap">
     <section class="col">
@@ -218,18 +234,22 @@
           <button type="submit" class="primary">Criar / entrar</button>
         </form>
         <div class="invite"><div><small>Seu amigo entra por:</small><span id="friend"></span></div><button id="copyurl" type="button" class="soft" title="Copiar endereço"><img class="ic solo" src="icons/copy.svg" alt=""></button></div>
+        <small id="phone" class="mute"></small>
       </article>
       <article class="card">
         <h3>Jogar offline ou treinar</h3>
         <button id="resume" type="button" class="primary">Continuar partida</button>
         <div id="solo">
           <label class="wide">Jogo<select class="gamekind"></select></label>
+          <label class="wide" id="mataplayers" hidden>Jogadores no mata-mata (neste PC e contra o bot)<select id="matacount"><option>3</option><option>4</option><option>5</option></select></label>
           <button data-mode="local" class="wide"><img class="ic" src="icons/group.svg" alt="">2 jogadores neste PC</button>
           <button data-mode="bot" data-level="facil"><img class="ic" src="icons/bot.svg" alt="">Bot fácil</button>
           <button data-mode="bot" data-level="medio"><img class="ic" src="icons/bot.svg" alt="">Bot médio</button>
           <button data-mode="bot" data-level="dificil"><img class="ic" src="icons/bot.svg" alt="">Bot difícil</button>
+          <button id="lessonsbtn" type="button" class="wide">Lições de efeito (parada, seguida, puxada)</button>
           <button data-mode="treino"><img class="ic" src="icons/target.svg" alt="">Treino livre</button>
         </div>
+        <button id="install" type="button" class="soft" hidden>Instalar neste PC (atalho na área de trabalho)</button>
         <button id="menugear" type="button" class="soft"><img class="ic" src="icons/gear.svg" alt="">Configurações</button>
       </article>
     </section>

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { R, TABLE, makeBall, strike, step, isMoving } from './public/shared/physics.js';
-import { newState, place, playShot, endShot, groupOf, minElevation } from './public/shared/game.js';
+import { newState, place, beginShot, playShot, endShot, groupOf, minElevation } from './public/shared/game.js';
 import { newRadio, control, parseLink, position } from './public/shared/radio.js';
+import { lessonState, judge, AIM } from './public/shared/lessons.js';
 
 let failed = 0;
 const test = (name, fn) => { try { fn(); console.log('ok   ', name); } catch (e) { failed++; console.log('FALHA', name, '-', e.message); } };
@@ -130,4 +131,26 @@ test('snooker: a branca só vai dentro do D', () => { const s = newState(0, 'sno
 test('cada jogo joga uma saída completa sem quebrar', () => { for (const game of ['bola9', 'bola10', 'straight', 'snooker']) { const s = newState(0, game); playShot(s, shot({ angle: Math.atan2(-s.balls[0].z, s.balls[1].x - s.balls[0].x), power: 4 })); assert.ok(s.balls.every(b => !b.in || Math.abs(b.x) <= TABLE.L / 2), game); } });
 
 
+
+// ---------- lições de efeito ----------
+{
+  const play = (i, o) => { const s = lessonState(); const rec = beginShot(s, shot({ angle: AIM, ...o })); for (let t = 0; isMoving(s.balls) && t < 30; t += 1 / 2000) step(s.balls, 1 / 2000, rec.hit); return judge(i, s, rec); };
+  test('lição parada: um pouco abaixo do centro', () => assert.ok(play(0, { top: -0.07, power: 2.4 }).ok));
+  test('lição seguida: em cima', () => assert.ok(play(1, { top: 0.4, power: 1.2 }).ok));
+  test('lição puxada: embaixo', () => assert.ok(play(2, { top: -0.4, power: 2.6 }).ok));
+  test('lição: tacada errada não passa', () => assert.ok(!play(2, { top: 0.4, power: 1.2 }).ok));
+}
+
+// ---------- mata-mata ----------
+{
+  const mata = (rec, setup, n = 3) => { const s = newState(0, 'matamata', n); s.breakShot = false; setup?.(s); endShot(s, { first: null, pocketed: [], off: [], ...rec }); return s; };
+  const out = (s, ...balls) => balls.forEach(n => { s.balls[n].in = false; });
+  test('mata-mata: encaçapar bola dos outros mantém a vez', () => { const s = mata({ first: 6, pocketed: [6] }, s => out(s, 6)); assert.deepEqual([s.cur, s.turn, s.winner], [0, 0, null]); });
+  test('mata-mata: falta tira uma bola sua e passa a vez', () => { const s = mata({}); assert.equal(s.balls[1].in, false); assert.deepEqual([s.cur, s.turn], [1, 1]); });
+  test('mata-mata: bater primeiro na própria bola é falta', () => assert.match(mata({ first: 2 }).msg, /bola sua/));
+  test('mata-mata: quem fica sem bolas sai, e o próximo é pulado', () => { const s = mata({ first: 6, pocketed: [10] }, s => out(s, 6, 7, 8, 9, 10)); assert.match(s.msg, /fora do jogo/); assert.equal(s.cur, 0); });
+  test('mata-mata: o último com bolas vence', () => { const s = mata({ first: 6, pocketed: [6] }, s => out(s, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)); assert.equal(s.winner, 0); });
+  test('mata-mata: com 5 jogadores cada um tem 3 bolas', () => { const s = mata({}, null, 5); assert.equal(s.players, 5); assert.equal(s.balls.filter(b => b.in && b.n).length, 14); });
+  test('mata-mata: uma partida inteira de bot termina', () => { const s = newState(0, 'matamata', 3); for (let i = 0; i < 80 && s.winner === null; i++) { const c = s.balls[0]; const t = s.balls.filter(b => b.in && b.n)[i % 5] ?? s.balls[1]; playShot(s, shot({ angle: Math.atan2(t.z - c.z, t.x - c.x), power: 3 })); } assert.ok(s.winner !== null || s.balls.filter(b => b.in && b.n).length < 15); });
+}
 process.exit(failed ? 1 : 0);

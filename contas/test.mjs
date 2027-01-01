@@ -38,6 +38,39 @@ await test('conta: sair encerra a sessão', async () => { const r = await call('
 await test('conta: muitas tentativas travam', async () => { for (let i = 0; i < 8; i++) await call('/login', { name: 'Zé Bola', key: key('chute' + i) }, null, '9.9.9.9'); assert.equal((await call('/login', { name: 'Zé Bola', key: key('nova12345') }, null, '9.9.9.9')).status, 429); });
 if (failed) process.exit(1);
 
+// ---------- perfil ----------
+{
+  const senv = localEnv();
+  const api = async (path, body, token) => { const r = await worker.fetch(new Request('http://x' + path, { method: body ? 'POST' : 'GET', headers: token ? { authorization: 'Bearer ' + token } : {}, body: body && JSON.stringify(body) }), senv); return { status: r.status, ...await r.json() }; };
+  const a = await api('/register', { name: 'Ana', key: key('1') }), b = await api('/register', { name: 'Beto', key: key('2') });
+  const proof = async who => (await api('/verify', { ticket: (await api('/ticket', {}, who.token)).ticket }));
+  let pa, pb;
+  await test('perfil: ingresso vira nome verificado e só vale uma vez', async () => { const { ticket } = await api('/ticket', {}, a.token); pa = await api('/verify', { ticket }); assert.equal(pa.name, 'Ana'); assert.equal((await api('/verify', { ticket })).status, 401); pb = await proof(b); });
+  await test('perfil: nome com conta é reconhecido', async () => { assert.equal((await api('/taken', { name: 'ANA' })).taken, true); assert.equal((await api('/taken', { name: 'Zeca' })).taken, false); });
+  await test('perfil: partida entre duas contas mexe no ranking', async () => { const r = await api('/report', { game: 'bola9', players: [{ proof: pa.proof, name: 'Ana', won: true, balls: 5 }, { proof: pb.proof, name: 'Beto', balls: 3 }] }); assert.equal(r.ranked, true); const p = await api('/profile', null, a.token); assert.equal(p.rating, 1016); assert.equal(p.streak, 1); assert.deepEqual([p.stats[0].wins, p.stats[0].balls], [1, 5]); assert.equal(p.history[0].opponent, 'Beto'); assert.equal((await api('/profile', null, b.token)).rating, 984); });
+  await test('perfil: repetir o resultado na hora é recusado, e sem comprovante também', async () => { assert.equal((await api('/report', { game: 'bola9', players: [{ proof: pa.proof, won: true }, { proof: pb.proof }] })).status, 429); assert.equal((await api('/report', { game: 'bola9', players: [{ proof: 'falso', won: true }, { proof: 'falso2' }] })).status, 400); });
+  await test('perfil: amizade precisa ser aceita para mostrar quem está online', async () => {
+    await api('/friends', { name: 'beto', op: 'add' }, a.token); await api('/ping', { place: 'Salão' }, b.token);
+    let p = await api('/profile', null, a.token); assert.deepEqual([p.friends[0].pending, p.friends[0].online], [true, false]);
+    assert.equal((await api('/ping', {}, b.token)).requests, 1); await api('/friends', { name: 'Ana', op: 'add' }, b.token); await api('/ping', { place: 'Salão' }, b.token);
+    p = await api('/profile', null, a.token); assert.deepEqual([p.friends[0].online, p.friends[0].place], [true, 'Salão']); assert.deepEqual(p.ranking.map(x => x.name), ['Ana', 'Beto']);
+    await api('/friends', { name: 'Beto', op: 'remove' }, a.token); assert.equal((await api('/profile', null, b.token)).friends.length, 0);
+  });
+  await test('perfil: preferências vão e voltam', async () => { await api('/prefs', { prefs: { look: '{"shirt":2}' } }, a.token); assert.equal((await api('/prefs', null, a.token)).prefs.look, '{"shirt":2}'); assert.equal((await api('/prefs', { prefs: { x: 'y'.repeat(5000) } }, a.token)).status, 400); });
+}
+
+// ---------- voz ----------
+await test('voz: dois na mesma sala se veem e trocam mensagens', async () => {
+  const venv = localEnv(), room = 'a'.repeat(24);
+  const say = async body => (await worker.fetch(new Request('http://x/voice', { method: 'POST', body: JSON.stringify({ room, ...body }) }), venv)).json();
+  await say({ id: '1'.repeat(16), name: 'Ana' });
+  const two = await say({ id: '2'.repeat(16), name: 'Beto', signals: [{ to: '1'.repeat(16), data: 'oi' }] });
+  assert.equal(two.peers[0].name, 'Ana');
+  const one = await say({ id: '1'.repeat(16) }); assert.deepEqual(one.signals, [{ from: '2'.repeat(16), data: 'oi' }]); assert.equal((await say({ id: '1'.repeat(16) })).signals.length, 0);
+  await say({ id: '2'.repeat(16), leave: true }); assert.equal((await say({ id: '1'.repeat(16) })).peers.length, 0);
+  assert.equal((await worker.fetch(new Request('http://x/voice', { method: 'POST', body: '{"room":"curta","id":"x"}' }), venv)).status, 400);
+});
+
 // ---------- Google (simulado: as chaves e o comprovante são criados aqui, no formato do Google) ----------
 const genv = localEnv({ GOOGLE_CLIENT_ID: 'id-teste' });
 const gcall = async (path, body, form) => { const r = await worker.fetch(new Request('http://x' + path, { method: body || form ? 'POST' : 'GET', body: form ? new URLSearchParams(form) : body && JSON.stringify(body) }), genv); return { status: r.status, location: r.headers.get('location'), text: await r.text() }; };

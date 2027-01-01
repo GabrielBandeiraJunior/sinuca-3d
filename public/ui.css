@@ -164,3 +164,45 @@ body:has(#menu:not([style*="display: none"])) #tutorial { display: none; }
 #accountbox { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 #accountbox small { color: var(--mute); }
 #name[readonly] { opacity: .75; }
+#profile { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: #000a; padding: 12px; }
+#profile[hidden], #lesson[hidden], #side1[hidden], #mataplayers[hidden] { display: none !important; }
+#profile .panel { width: min(640px, 100%); max-height: 90vh; overflow: auto; background: #141b18; border: 1px solid #33423a; border-radius: 12px; padding: 16px; }
+#profile header { display: flex; justify-content: space-between; align-items: center; }
+#profile nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+#profile nav button.on { border-color: var(--accent, #ffd98a); }
+#profile table { width: 100%; border-collapse: collapse; font-size: 14px; }
+#profile th, #profile td { text-align: left; padding: 6px 4px; border-bottom: 1px solid #2a3630; }
+#profile form { display: flex; gap: 6px; }
+#profile form input { flex: 1; min-width: 0; }
+#profile .friends { list-style: none; padding: 0; }
+#profile .friends li { display: flex; gap: 8px; align-items: center; padding: 5px 0; }
+#profile .friends span { flex: 1; }
+#profile .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; }
+#profile .dot.on { background: #4ade80; }
+.mute { color: var(--mute); }
+#lesson { position: fixed; right: 12px; top: 70px; width: 250px; z-index: 20; padding: 12px; font-size: 13px; }
+#lessonresult.ok { color: #4ade80; } #lessonresult.no { color: #f7a35c; }
+#matchbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 56px; z-index: 20; display: flex; gap: 8px; }
+.side.mata { max-height: 70vh; overflow: auto; }
+.side.mata .balls { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+/* ---------- toque e telas pequenas ---------- */
+#strokepad, #touchbar, #walkpad { display: none; }
+body.touch canvas, body.touch #strokepad, body.touch #touchbar button, body.touch #walkpad button, #ball { touch-action: none; }
+body.touch.inmatch #strokepad { display: flex; align-items: center; justify-content: center; text-align: center; position: fixed; right: 8px; top: 30%; height: 45%; width: 74px; z-index: 20; border: 1px dashed #ffffff55; border-radius: 12px; background: #0006; font-size: 11px; color: #ffffffaa; }
+body.touch.inmatch.walking #strokepad { display: none; }
+body.touch.inmatch #touchbar { display: flex; gap: 6px; position: fixed; left: 50%; transform: translateX(-50%); bottom: 6px; z-index: 21; }
+body.touch.inmatch.walking #walkpad { display: grid; grid-template: 'x w y' 'a s d' / repeat(3, 52px); gap: 4px; position: fixed; left: 8px; bottom: 60px; z-index: 21; }
+#walkpad button { height: 46px; } #walkpad [data-key=w] { grid-area: w; } #walkpad [data-key=a] { grid-area: a; } #walkpad [data-key=s] { grid-area: s; } #walkpad [data-key=d] { grid-area: d; }
+body.touch #help { display: none !important; }
+@media (max-width: 760px), (max-height: 500px) {
+  #menu { max-height: 96vh; max-width: 96vw; overflow: auto; }
+  .side { display: none !important; }
+  #hud { white-space: normal; max-width: 96vw; font-size: 12px; }
+  #lesson { top: auto; bottom: 60px; left: 8px; right: 92px; width: auto; }
+  #matchbar { bottom: 52px; }
+}
+body.lesson .side { display: none !important; }
+#profile input { background: #0f1412; color: inherit; border: 1px solid #33423a; border-radius: 8px; padding: 8px; font: inherit; }
+body.touch #spin { transform: scale(.65); transform-origin: bottom left; }
+body.touch #helpbtn { display: none; }
+@media (max-width: 760px), (max-height: 500px) { #menu { background: #0b0d10f2; } }

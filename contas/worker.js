@@ -1,5 +1,7 @@
 // Contas do Sinuca 3D (Cloudflare Worker + D1): usuário e senha, código de backup e Google.
 import { page, home, privacy } from './page.js';
+import { socialRoutes } from './social.js';
+import { voiceRoutes, voicePage } from './voice.js';
 
 const DAY = 864e5, SESSION = 90 * DAY, REQUEST = 10 * 60e3, LOCK = 15 * 60e3, MAX_TRIES = 8;
 const enc = new TextEncoder();
@@ -18,6 +20,7 @@ class Refused extends Error { constructor(message, status = 400) { super(message
 
 const one = (env, sql, ...args) => env.DB.prepare(sql).bind(...args).first();
 const run = (env, sql, ...args) => env.DB.prepare(sql).bind(...args).run();
+const all = async (env, sql, ...args) => (await env.DB.prepare(sql).bind(...args).all()).results;
 
 function validName(name) {
   name = String(name || '').trim();
@@ -117,6 +120,10 @@ const routes = {
 };
 const bearer = request => (request.headers.get('authorization') || '').replace(/^Bearer /, '');
 
+Object.assign(routes, socialRoutes({ one, all, run, sha, random, sessionUser, bearer: r => bearer(r), validName, Refused }));
+
+Object.assign(routes, voiceRoutes({ one, all, run, Refused }));
+
 // ---------- Google ----------
 // O Google devolve um comprovante assinado direto para cá; conferimos a assinatura, então não existe chave secreta para guardar.
 const redirectUri = url => url.origin + '/google/back';
@@ -162,6 +169,7 @@ export default {
     try {
       if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
       if (request.method === 'GET' && url.pathname === '/enter') return new Response(page(!!env.GOOGLE_CLIENT_ID), { headers: { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' } });
+      if (request.method === 'GET' && url.pathname === '/voz') return new Response(voicePage, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' } });
       if (env.GOOGLE_CLIENT_ID && url.pathname === '/google') return toGoogle(env, url);
       if (env.GOOGLE_CLIENT_ID && url.pathname === '/google/back' && request.method === 'POST') return await fromGoogle(env, url, new URLSearchParams(await request.text()));
       if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/privacidade')) return new Response(url.pathname === '/' ? home : privacy, { headers: { 'content-type': 'text/html; charset=utf-8' } });

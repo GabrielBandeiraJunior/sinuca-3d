@@ -5,8 +5,8 @@ import { HEAD_X, FOOT_X, newVariant, endVariant, inZone, gameName } from './vari
 export { HEAD_X, FOOT_X };
 export const groupOf = n => n >= 1 && n <= 7 ? 'lisas' : n >= 9 ? 'listradas' : null;
 
-export function newState(first = 0, game = 'bola8') {
-  if (gameName(game) !== 'bola8') return newVariant(game, first);
+export function newState(first = 0, game = 'bola8', players = 3) {
+  if (gameName(game) !== 'bola8') return newVariant(game, first, players);
   const balls = [makeBall(0, HEAD_X, 0)];
   const rows = [[1], [9, 2], [10, 8, 3], [11, 4, 12, 5], [13, 6, 14, 7, 15]];
   rows.forEach((row, i) => row.forEach((n, k) => balls.push(makeBall(n,

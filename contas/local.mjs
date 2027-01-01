@@ -6,8 +6,8 @@ import worker from './worker.js';
 
 export function localEnv(vars = {}) {
   const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
-  const prepare = sql => ({ bind: (...args) => ({ first: async () => db.prepare(sql).get(...args) ?? null, run: async () => db.prepare(sql).run(...args) }) });
+  for (const file of ['./schema.sql', './migrate-2.sql']) db.exec(readFileSync(new URL(file, import.meta.url), 'utf8'));
+  const prepare = sql => ({ bind: (...args) => ({ first: async () => db.prepare(sql).get(...args) ?? null, run: async () => db.prepare(sql).run(...args), all: async () => ({ results: db.prepare(sql).all(...args) }) }) });
   return { DB: { prepare }, ...vars };
 }
 export function serve(port, env = localEnv()) {

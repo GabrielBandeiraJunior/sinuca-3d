@@ -11,7 +11,9 @@ import * as sea from 'node:sea';
 import { WebSocketServer } from 'ws';
 import pkg from './package.json' with { type: 'json' };
 import { newState, place, playShot, cloneState, validShot } from './public/shared/game.js';
-import { GAMES, gameName } from './public/shared/variants.js';
+import { GAMES, gameName, dropPlayer } from './public/shared/variants.js';
+import { ACCOUNTS_URL } from './public/account-config.js';
+import { install, installed, shortcuts } from './install.js';
 import { newRadio, control, position } from './public/shared/radio.js';
 
 const isExe = sea.isSea();
@@ -72,6 +74,8 @@ async function update() {
     process.exit(0);
   };
 }
+// instalado: os atalhos apontam para o .exe que está abrindo (o nome muda a cada atualização)
+if (isExe && installed(process.execPath)) shortcuts(process.execPath).catch(() => {});
 // sobra da atualização anterior
 const old = process.env.SINUCA_OLD;
 if (isExe && old && old !== process.execPath && /[\\/]Sinuca[^\\/]*\.exe$/i.test(old)) setTimeout(() => rm(old, { force: true }).catch(() => {}), 5000);
@@ -170,6 +174,10 @@ const server = http.createServer(async (req, res) => {
       return res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end(e.code === 'EPERM' || e.code === 'EACCES' ? 'Sem permissão para gravar na pasta do jogo.' : e.message);
     }
   }
+  if (url === '/install') {
+    if (req.method !== 'POST' || !isExe || !ownPage(req) || req.headers['x-sinuca'] !== '1') return res.writeHead(403).end();
+    return install(process.execPath).then(() => res.writeHead(200).end('ok'), e => res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end(e.message));
+  }
   if (url === '/rooms') {
     const list = [...rooms.values()].map(r => ({ name: r.name, kind: 'lan', cup: r.kind === 'cup', running: !!(r.cup && !r.cup.champion), game: label(r.state.game), created: r.created, locked: !!(r.pass && r.members.size), players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }))
       .concat([...solos.values()].map(({ watchers, last, names, ...s }) => ({ ...s, people: s.people + watchers.size })));
@@ -180,7 +188,9 @@ const server = http.createServer(async (req, res) => {
     // o botão "Buscar atualização" consulta na hora, sem a resposta guardada (no máximo a cada 3 s)
     if (req.url.includes('fresh') && isLocal(req) && Date.now() - checkedAt > 3000) checkedAt = 0;
     const latest = await latestRelease();
-    const body = JSON.stringify({ version: pkg.version, latest, canUpdate: isExe && ownPage(req), exe: isExe, friend: ip ? `http://${ip}:${PORT}` : null });
+    // celular: entra pela rede Wi-Fi de casa (o Radmin não existe no celular)
+    const home = isLocal(req) && Object.values(networkInterfaces()).flat().find(i => i.family === 'IPv4' && !i.internal && /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(i.address))?.address;
+    const body = JSON.stringify({ phone: home ? `http://${home}:${PORT}` : null, version: pkg.version, latest, canUpdate: isExe && ownPage(req), exe: isExe, installed: isExe && installed(process.execPath), friend: ip ? `http://${ip}:${PORT}` : null });
     return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(body);
   }
   const name = url === '/' ? 'index.html' : url.slice(1);
@@ -193,12 +203,49 @@ const server = http.createServer(async (req, res) => {
 
 const wss = new WebSocketServer({ server, maxPayload: 16384 });
 
+// ---------- contas: nome verificado e resultados ----------
+const ACCOUNTS = (process.env.SINUCA_ACCOUNTS ?? ACCOUNTS_URL).replace(/\/+$/, '');
+const accounts = async (route, body) => {
+  if (!ACCOUNTS) return null;
+  const res = await fetch(ACCOUNTS + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(4000) }).catch(() => null);
+  return res?.ok ? res.json().catch(() => null) : null;
+};
+// o nome da conta só vale com ingresso; visitante usando o nome de uma conta fica marcado
+async function identify(ws, m) {
+  const account = typeof m.ticket === 'string' && m.ticket ? await accounts('/verify', { ticket: m.ticket }) : null;
+  if (account) { ws.account = account; return account.name; }
+  const name = cleanName(m.name);
+  return name && (await accounts('/taken', { name }))?.taken ? `${name.slice(0, 12)} (visitante)` : name;
+}
+// resultado de uma partida em rede: só vai para o serviço se alguém ali tem conta
+function report(r, players, winner) {
+  if (!players.some(c => c?.account) || players.some(c => !c)) return;
+  accounts('/report', { game: r.game || 'bola8', players: players.map(c => ({ proof: c.account?.proof, name: c.who, won: c === winner, balls: c.balls ?? 0 })) });
+}
+
+// ---------- mata-mata: um lugar só, que passa de jogador em jogador ----------
+function seatCurrent(r) {
+  const ws = r.order[r.state.cur], i = r.state.turn;
+  r.seats.forEach((s, k) => { if (s.ws && (k !== i || s.ws !== ws)) { s.ws.seat = -1; send(s.ws, { type: 'welcome', seat: -1, id: s.ws.id }); s.ws = null; s.token = null; } });
+  if (ws && r.seats[i].ws !== ws) sit(r, i, ws);
+}
+function startMata(r, ws) {
+  const players = [...r.members].slice(0, 5);
+  if (players.length < 3) return send(ws, { type: 'chat', name: 'Mesa', text: 'O mata-mata precisa de 3 a 5 pessoas na sala.' });
+  players.forEach(c => { c.balls = 0; });
+  r.order = players; r.state = newState(0, 'matamata', players.length); r.state.names = players.map(c => c.who); r.busyUntil = 0;
+  seatCurrent(r);
+  sync(r);
+}
+const waiting = () => Object.assign(newState(0, 'matamata'), { msg: 'Mata-mata: de 3 a 5 jogadores. Quando estiverem na sala, clique em Começar mata-mata.', inHand: false });
+
 // salas: cada uma tem sua partida, seu rádio e quem está dentro dela (jogando ou não)
 const rooms = new Map();
 const solos = new Map(); // mesas sem rede (bot, treino, mesmo PC): só aparecem na lista
 const label = game => game === 'bola8' || !GAMES[game] ? 'Sinuca brasileira' : GAMES[game];
 let nextId = 1;
 const newRoom = name => ({
+  voice: randomBytes(12).toString('hex'), order: null,
   name, created: Date.now(), members: new Set(), pass: '', kind: 'lan', score: {}, lobby: null, teams: null, at: [0, 0], line: [], cup: null, radio: newRadio(), state: newState(), busyUntil: 0, starter: 0,
   // o lugar continua guardado para quem caiu, até outra pessoa precisar dele
   seats: [0, 1].map(i => ({ ws: null, token: null, name: `Jogador ${i + 1}`, wins: 0 })),
@@ -207,7 +254,7 @@ const newRoom = name => ({
 const send = (ws, msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
 const all = (r, msg, except) => r.members.forEach(c => c !== except && send(c, msg));
 const info = r => ({
-  players: r.seats.map(s => !!s.ws), names: r.seats.map((s, i) => r.teams?.[i].map(c => c.who).join(' & ') || s.name), wins: r.seats.map(s => s.wins),
+  players: r.seats.map(s => r.game === 'matamata' || !!s.ws), verified: r.seats.map(s => !!s.ws?.account), voice: r.voice, names: r.seats.map((s, i) => r.teams?.[i].map(c => c.who).join(' & ') || s.name), wins: r.seats.map(s => s.wins),
   line: r.line.map(c => c.who), cup: cupText(r), cupRoom: r.kind === 'cup', score: r.score,
   lobby: r.lobby && { teams: r.lobby.map(team => team.map(c => ({ id: c.id, name: c.who }))) },
 });
@@ -303,7 +350,7 @@ wss.on('connection', ws => {
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
 
-  ws.on('message', data => {
+  ws.on('message', async data => {
     let m;
     try { m = JSON.parse(data); } catch { return; }
     if (!m) return;
@@ -332,7 +379,11 @@ wss.on('connection', ws => {
           game: label(gameName(m.game)), created: solos.get(ws)?.created ?? Date.now(), players: [], people: m.kind === 'local' ? 2 : 1,
         });
       }
-      if (m.type !== 'join' || typeof m.token !== 'string') return;
+      if (m.type !== 'join' || typeof m.token !== 'string' || ws.joining) return;
+      ws.joining = true;
+      const who = await identify(ws, m);
+      ws.joining = false;
+      if (ws.readyState !== 1) return;
       const name = cleanName(m.room, 24) || 'Salão';
       const pass = String(m.pass ?? '').slice(0, 16);
       if (rooms.get(name)?.pass && rooms.get(name).pass !== pass && rooms.get(name).members.size) return send(ws, { type: 'denied', text: 'Senha incorreta.' });
@@ -340,16 +391,16 @@ wss.on('connection', ws => {
         if (rooms.size >= 20) return ws.close();
         rooms.set(name, newRoom(name));
         rooms.get(name).game = gameName(m.game);
-        rooms.get(name).state = newState(0, rooms.get(name).game);
-        if (m.cup) rooms.get(name).kind = 'cup';
+        rooms.get(name).state = rooms.get(name).game === 'matamata' ? waiting() : newState(0, rooms.get(name).game);
+        if (m.cup && rooms.get(name).game !== 'matamata') rooms.get(name).kind = 'cup';
       }
       r = rooms.get(name);
       if (!r.members.size) r.pass = pass;
       ws.id = id; ws.token = m.token.slice(0, 64); ws.seat = -1;
       clearTimeout(r.expires);
       r.members.add(ws);
-      ws.who = cleanName(m.name) || `Visitante ${id}`;
-      seat = m.play || r.kind === 'cup' ? join(r, ws, m.token.slice(0, 64), cleanName(m.name)) : -1;
+      ws.who = who || `Visitante ${id}`;
+      seat = r.game !== 'matamata' && (m.play || r.kind === 'cup') ? join(r, ws, m.token.slice(0, 64), who) : -1;
       if (seat >= 0) { ws.who = r.seats[seat].name; ws.seat = seat; }
       send(ws, { type: 'welcome', seat, id });
       send(ws, roomRadio(r));
@@ -407,6 +458,10 @@ wss.on('connection', ws => {
       } else if (m.op === 'cancel') r.lobby = null;
       return sync(r);
     }
+    if (r.game === 'matamata' && (m.type === 'mata' || m.type === 'restart')) {
+      if (!r.order || r.state.winner !== null) startMata(r, ws);
+      return;
+    }
     // daqui para baixo é a partida: só quem está jogando
     seat = ws.seat ?? -1;
     if (seat < 0 || r.seats[seat].ws !== ws) return;
@@ -422,6 +477,7 @@ wss.on('connection', ws => {
     if (m.type === 'restart' && r.state.winner !== null) {
       nextGame(r);
       r.starter = 1 - r.starter; r.state = newState(r.starter, r.game); r.busyUntil = 0;
+      r.members.forEach(c => { c.balls = 0; });
       return sync(r);
     }
     const state = r.state;
@@ -432,10 +488,19 @@ wss.on('connection', ws => {
       sync(r);
     } else if (m.type === 'shot' && validShot(m.shot)) {
       const before = cloneState(state);
-      const { time } = playShot(state, m.shot);
+      const { rec, time } = playShot(state, m.shot);
       r.busyUntil = Date.now() + time * 900;
-      if (state.winner !== null) { const champ = info(r).names[state.winner]; r.score[champ] = (r.score[champ] ?? 0) + 1; r.seats[state.winner].wins++; if (r.cup) advance(r, r.seats[state.winner].ws); }
+      ws.balls = (ws.balls ?? 0) + rec.pocketed.filter(n => n).length;
+      const mata = state.game === 'matamata';
+      if (state.winner !== null) {
+        const champ = mata ? r.order[state.winner]?.who : info(r).names[state.winner];
+        r.score[champ] = (r.score[champ] ?? 0) + 1;
+        if (mata) report(r, r.order, r.order[state.winner]);
+        else { r.seats[state.winner].wins++; if (!r.teams) report(r, r.seats.map(s => s.ws), r.seats[state.winner].ws); if (r.cup) advance(r, r.seats[state.winner].ws); }
+      }
       all(r, { type: 'shot', shot: m.shot, before, after: state, ...info(r) });
+      // no mata-mata o lugar passa para o próximo depois que as bolas param
+      if (mata) setTimeout(() => { if (r.state === state && state.winner === null) { seatCurrent(r); sync(r); } }, time * 1000 + 300).unref();
       // em dupla, depois que as bolas param, o parceiro assume a próxima vez do time que acabou de jogar
       if (r.teams?.[seat].length > 1 && state.winner === null && state.turn !== seat) setTimeout(() => {
         if (r.state !== state || !r.teams) return;
@@ -453,6 +518,11 @@ wss.on('connection', ws => {
     if (r.cup && !r.cup.champion && [...r.cup.round, ...r.cup.winners].includes(ws)) { r.cup = null; all(r, { type: 'chat', name: 'Mesa', text: `Torneio cancelado: ${ws.who} saiu.` }); }
     seat = ws.seat ?? -1;
     all(r, { type: 'gone', id });
+    if (r.game === 'matamata' && r.order?.includes(ws) && r.state.winner === null) {
+      dropPlayer(r.state, r.order.indexOf(ws));
+      all(r, { type: 'chat', name: 'Mesa', text: `${ws.who} saiu do mata-mata.` });
+      if (r.state.winner === null) { if (seat >= 0) r.seats[seat].ws = null; seat = -1; seatCurrent(r); }
+    }
     if (r.lobby) r.lobby = r.lobby.map(t => t.filter(c => c !== ws));
     if (r.teams) r.teams = r.teams.map(t => t.filter(c => c !== ws));
     if (seat >= 0 && r.seats[seat].ws === ws) {

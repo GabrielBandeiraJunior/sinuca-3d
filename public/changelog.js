@@ -1,5 +1,6 @@
 // Novidades por versão (mais nova em cima). Acrescente a linha antes de lançar.
 export const CHANGES = [
+  ['1.21.0', ['Perfil na conta: estatísticas, histórico de partidas, ranking entre amigos e lista de amigos com aviso de quem está online', 'Nas salas, quem entrou na conta aparece com ✔; visitante usando o nome de uma conta fica marcado', 'Personagem e preferências salvos na conta, valendo em qualquer PC', 'Novo jogo: Mata-mata, de 3 a 5 jogadores, cada um com as suas bolas', 'Lições de efeito: parada, seguida e puxada', 'Voz na sala: botão "Voz na sala" em partidas em rede', 'Celular: controles de toque, pela mesma rede Wi-Fi de quem hospeda', 'Botão "Instalar neste PC", com atalho na área de trabalho e no menu Iniciar']],
   ['1.20.1', ['Conta: ao sair, o seu apelido de antes volta', 'Login com Google disponível na janela de login']],
   ['1.20.0', ['Conta opcional: cadastro com usuário e senha, código de backup e entrada com o Google']],
   ['1.19.0', ['Novos jogos: Bola 9, Bola 10, 14.1 contínua e Snooker, além da Bola 8 (escolha em "Jogo" no menu)', 'Gráficos: escolha a Qualidade (Automática, No talo, Média ou Leve para PC fraco); no automático o jogo baixa o nível se ficar lento', 'Contra o bot: ele anda até a mesa, se debruça e só então taca', 'Tutorial curto na primeira partida (dá para rever em Controles)']],
