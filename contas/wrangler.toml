@@ -9,5 +9,4 @@ database_id = "1f85c174-c76c-4d3f-8e57-31575161903a"
 
 [vars]
 # ID do cliente OAuth do Google (não é segredo). Vazio: o botão do Google não aparece.
-GOOGLE_CLIENT_ID = ""
-# o segredo do Google NUNCA vai aqui: npx wrangler secret put GOOGLE_CLIENT_SECRET
+GOOGLE_CLIENT_ID = "198190837019-kurij9n3r1l66ev72h8hbor9p5mj4f8u.apps.googleusercontent.com"

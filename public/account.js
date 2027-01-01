@@ -7,7 +7,7 @@ const $ = id => document.getElementById(id);
 export function initAccount() {
   if (!URL_) return;
   const name = $('name'), button = $('account'), note = $('accountnote');
-  let waiting = 0, typed = name.value;
+  let waiting = 0;
 
   const call = async (path, body, token) => {
     const r = await fetch(URL_ + path, { method: body ? 'POST' : 'GET', headers: { ...(body && { 'content-type': 'application/json' }), ...(token && { authorization: 'Bearer ' + token }) }, body: body && JSON.stringify(body) });
@@ -27,13 +27,13 @@ export function initAccount() {
     if (localStorage.session) {
       call('/logout', {}, localStorage.session).catch(() => {});
       delete localStorage.session; delete localStorage.account;
-      name.value = typed; name.dispatchEvent(new Event('input'));
+      name.value = localStorage.guest ?? ''; name.dispatchEvent(new Event('input'));
       return show();
     }
     if (waiting) { waiting = 0; return show(); }
     // a janela abre já no clique, senão o navegador bloqueia
     const win = window.open('', 'sinuca-conta', 'width=420,height=640');
-    typed = name.value;
+    localStorage.guest = name.value;
     const turn = waiting = Date.now();
     try {
       const { id, secret, code } = await call('/start', {});

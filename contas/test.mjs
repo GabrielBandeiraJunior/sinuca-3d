@@ -37,3 +37,31 @@ await test('conta: só usuário e código também entra, sem mudar a senha', asy
 await test('conta: sair encerra a sessão', async () => { const r = await call('/login', { name: 'Zé Bola', key: key('nova12345') }); await call('/logout', {}, r.token); assert.equal((await call('/me', null, r.token)).status, 401); });
 await test('conta: muitas tentativas travam', async () => { for (let i = 0; i < 8; i++) await call('/login', { name: 'Zé Bola', key: key('chute' + i) }, null, '9.9.9.9'); assert.equal((await call('/login', { name: 'Zé Bola', key: key('nova12345') }, null, '9.9.9.9')).status, 429); });
 if (failed) process.exit(1);
+
+// ---------- Google (simulado: as chaves e o comprovante são criados aqui, no formato do Google) ----------
+const genv = localEnv({ GOOGLE_CLIENT_ID: 'id-teste' });
+const gcall = async (path, body, form) => { const r = await worker.fetch(new Request('http://x' + path, { method: body || form ? 'POST' : 'GET', body: form ? new URLSearchParams(form) : body && JSON.stringify(body) }), genv); return { status: r.status, location: r.headers.get('location'), text: await r.text() }; };
+const algorithm = { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' };
+const pair = await crypto.subtle.generateKey(algorithm, true, ['sign', 'verify']), forger = await crypto.subtle.generateKey(algorithm, true, ['sign', 'verify']);
+const jwk = { ...await crypto.subtle.exportKey('jwk', pair.publicKey), kid: 'k1' };
+const realFetch = globalThis.fetch;
+globalThis.fetch = async () => Response.json({ keys: [jwk] });
+const b64 = data => Buffer.from(data).toString('base64url');
+const sign = async (claims, key = pair.privateKey) => { const data = b64('{"alg":"RS256","kid":"k1"}') + '.' + b64(JSON.stringify(claims)); return data + '.' + b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(data))); };
+const google = async (claims, key) => { const s = JSON.parse((await gcall('/start', {})).text); const token = await sign({ iss: 'https://accounts.google.com', aud: 'id-teste', exp: Date.now() / 1000 + 600, nonce: s.id, ...claims }, key); return { s, back: await gcall('/google/back', null, { state: s.id, id_token: token }) }; };
+const finish = async ({ s, back }) => { const h = new URLSearchParams(new URL(back.location).hash.slice(1)); await gcall('/confirm', { id: s.id, token: h.get('t') }); return JSON.parse((await gcall('/result', { id: s.id, secret: s.secret })).text); };
+
+const refused = back => back.status === 303 && back.location.includes('#e=') && !back.location.includes('t=');
+await test('google: cancelar no Google volta à janela com aviso', async () => { const s = JSON.parse((await gcall('/start', {})).text); assert.ok(refused(await gcall('/google/back', null, { state: s.id, error: 'access_denied' }))); });
+await test('google: sem ID configurado o botão some e a rota não existe', async () => { const page = await worker.fetch(new Request('http://x/enter'), env); assert.ok(!(await page.text()).includes('id="google"')); assert.equal((await worker.fetch(new Request('http://x/google?p=1'), env)).status, 404); });
+await test('google: com ID o botão aparece e leva ao Google pedindo só o perfil', async () => { assert.ok((await gcall('/enter?p=1')).text.includes('id="google"')); const r = await gcall('/google?p=pedido1'), to = new URL(r.location); assert.equal(r.status, 302); assert.equal(to.host, 'accounts.google.com'); for (const [k, v] of [['scope', 'openid profile'], ['state', 'pedido1'], ['nonce', 'pedido1'], ['response_type', 'id_token'], ['response_mode', 'form_post'], ['redirect_uri', 'http://x/google/back']]) assert.equal(to.searchParams.get(k), v, k); });
+let first;
+await test('google: volta cria a conta e o jogo recebe a sessão', async () => { const g = await google({ sub: '111', given_name: 'Maria' }); assert.equal(g.back.status, 303); first = await finish(g); assert.equal(first.name, 'Maria'); });
+await test('google: segunda vez entra na mesma conta', async () => { assert.equal((await finish(await google({ sub: '111', given_name: 'Maria' }))).name, first.name); assert.equal((await genv.DB.prepare('SELECT COUNT(*) AS n FROM users').bind().first()).n, 1); });
+await test('google: outra pessoa com o mesmo nome ganha outro usuário', async () => assert.ok((await finish(await google({ sub: '222', given_name: 'Maria' }))).name.startsWith('Maria ')));
+await test('google: assinatura falsa é recusada', async () => assert.ok(refused((await google({ sub: '111' }, forger.privateKey)).back)));
+await test('google: outro aplicativo, comprovante vencido ou de outro pedido são recusados', async () => { for (const bad of [{ aud: 'outro' }, { exp: 1 }, { nonce: 'outro' }, { iss: 'https://falso' }]) assert.ok(refused((await google({ sub: '111', ...bad })).back), JSON.stringify(bad)); });
+await test('google: conta do Google não entra com senha', async () => assert.equal((await gcall('/login', { name: 'Maria', key: key('qualquer') })).status, 401));
+globalThis.fetch = realFetch;
+await test('páginas de início e privacidade existem', async () => { for (const path of ['/', '/privacidade']) assert.equal((await worker.fetch(new Request('http://x' + path), env)).status, 200); });
+if (failed) process.exit(1);

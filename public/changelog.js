@@ -1,5 +1,6 @@
 // Novidades por versão (mais nova em cima). Acrescente a linha antes de lançar.
 export const CHANGES = [
+  ['1.20.1', ['Conta: ao sair, o seu apelido de antes volta', 'Login com Google disponível na janela de login']],
   ['1.20.0', ['Conta opcional: cadastro com usuário e senha, código de backup e entrada com o Google']],
   ['1.19.0', ['Novos jogos: Bola 9, Bola 10, 14.1 contínua e Snooker, além da Bola 8 (escolha em "Jogo" no menu)', 'Gráficos: escolha a Qualidade (Automática, No talo, Média ou Leve para PC fraco); no automático o jogo baixa o nível se ficar lento', 'Contra o bot: ele anda até a mesa, se debruça e só então taca', 'Tutorial curto na primeira partida (dá para rever em Controles)']],
   ['1.18.5', ['Sai a barra de força: o taco na tela já mostra o movimento']],

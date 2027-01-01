@@ -17,14 +17,9 @@ Dentro da pasta `contas`:
 4. `npx wrangler deploy` e copie o endereço `https://sinuca-contas.SEU-NOME.workers.dev`
 5. Cole o endereço em `public/account-config.js` e lance uma versão nova do jogo
 
-## Google (opcional)
+## Google
 
-1. Em https://console.cloud.google.com crie um projeto e abra **Google Auth Platform**
-2. Preencha o nome do app, público **Externo**, e publique o app
-3. Em **Clients**, crie um cliente do tipo **Aplicativo da Web** com o URI de redirecionamento `https://sinuca-contas.SEU-NOME.workers.dev/google/back`
-4. Cole o ID do cliente em `GOOGLE_CLIENT_ID`, no `wrangler.toml`
-5. `npx wrangler secret put GOOGLE_CLIENT_SECRET` e cole o segredo só nesse comando, nunca em arquivo
-6. `npx wrangler deploy`
+Já configurado no projeto **Sinuca 3D** do Google Cloud. Para refazer: em **Google Auth Platform**, público **Externo**; página inicial `/` e privacidade `/privacidade` do serviço; cliente do tipo **Aplicativo da Web** com o redirecionamento `/google/back`; o ID vai em `GOOGLE_CLIENT_ID` no `wrangler.toml`. O serviço confere a assinatura do Google e **não usa a chave secreta**.
 
 ## Testar neste PC
 

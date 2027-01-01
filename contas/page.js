@@ -87,5 +87,21 @@ $('saved').onclick = () => ask().catch(err => { show('forms'); $('msg').textCont
 $('yes').onclick = async () => { try { await api('/confirm', { id: request, token: session.token }); show('done'); setTimeout(close, 1500); } catch (err) { show('forms'); $('msg').textContent = err.message; } };
 // volta do Google: o servidor devolve a sessão depois do #
 const back = new URLSearchParams(location.hash.slice(1));
+if (back.get('e')) { $('msg').textContent = back.get('e'); history.replaceState(null, '', location.pathname + location.search); }
 if (back.get('t')) { session = { token: back.get('t'), name: back.get('n') }; history.replaceState(null, '', location.pathname + location.search); ask().catch(err => { $('msg').textContent = err.message; }); }
 </script></html>`;
+
+// página inicial e de privacidade (o Google exige as duas para liberar o login a qualquer pessoa)
+const doc = (title, body) => `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<style>body{margin:0 auto;max-width:640px;padding:24px;font:16px/1.6 system-ui,sans-serif;background:#0f1412;color:#e8eee9}a{color:#ffd98a}</style>
+<h1>${title}</h1>${body}</html>`;
+export const home = doc('Sinuca 3D', `<p>Jogo de sinuca em 3D para Windows, com partidas contra o computador e em rede local. A conta é opcional.</p>
+<p><a href="https://github.com/GabrielBandeiraJunior/sinuca-3d/releases/latest">Baixar o jogo</a> · <a href="/privacidade">Privacidade</a></p>`);
+export const privacy = doc('Privacidade do Sinuca 3D', `<p>A conta serve só para identificar o jogador. O que fica guardado:</p>
+<ul><li>o nome de usuário;</li>
+<li>um resumo criptográfico da senha e do código de backup (os originais não são guardados);</li>
+<li>quem entra com o Google: um identificador da conta e o primeiro nome. Não pedimos nem guardamos e-mail, contatos ou arquivos;</li>
+<li>as sessões abertas, por até 90 dias;</li>
+<li>a contagem de tentativas de login e cadastro, junto com o endereço de internet, para bloquear abusos.</li></ul>
+<p>Os dados ficam no serviço da Cloudflare e não são vendidos nem compartilhados para publicidade.</p>
+<p>Para pedir a exclusão da sua conta, abra um pedido em <a href="https://github.com/GabrielBandeiraJunior/sinuca-3d/issues">github.com/GabrielBandeiraJunior/sinuca-3d/issues</a> informando o nome de usuário.</p>`);

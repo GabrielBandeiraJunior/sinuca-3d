@@ -1,5 +1,5 @@
 // Contas do Sinuca 3D (Cloudflare Worker + D1): usuário e senha, código de backup e Google.
-import { page } from './page.js';
+import { page, home, privacy } from './page.js';
 
 const DAY = 864e5, SESSION = 90 * DAY, REQUEST = 10 * 60e3, LOCK = 15 * 60e3, MAX_TRIES = 8;
 const enc = new TextEncoder();
@@ -118,23 +118,32 @@ const routes = {
 const bearer = request => (request.headers.get('authorization') || '').replace(/^Bearer /, '');
 
 // ---------- Google ----------
+// O Google devolve um comprovante assinado direto para cá; conferimos a assinatura, então não existe chave secreta para guardar.
 const redirectUri = url => url.origin + '/google/back';
 function toGoogle(env, url) {
-  const to = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-  to.search = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri(url), response_type: 'code', scope: 'openid profile', state: url.searchParams.get('p') || '', prompt: 'select_account' });
+  const to = new URL('https://accounts.google.com/o/oauth2/v2/auth'), id = url.searchParams.get('p') || '';
+  to.search = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri(url), response_type: 'id_token', response_mode: 'form_post', scope: 'openid profile', state: id, nonce: id, prompt: 'select_account' });
   return Response.redirect(to.href, 302);
 }
-async function fromGoogle(env, url) {
-  const request = await openRequest(env, url.searchParams.get('state'));
-  const answer = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ code: url.searchParams.get('code') || '', client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: redirectUri(url), grant_type: 'authorization_code' }),
-  }).then(r => r.json());
-  // o token veio direto do Google por HTTPS, então basta ler o conteúdo
-  const part = answer.id_token?.split('.')[1];
-  if (!part) throw new Refused('O Google não confirmou o login.', 401);
-  const who = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
-  if (who.aud !== env.GOOGLE_CLIENT_ID || !who.sub) throw new Refused('O Google não confirmou o login.', 401);
+const unbase = text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const readPart = text => JSON.parse(new TextDecoder().decode(unbase(text)));
+async function googleClaims(env, token, nonce) {
+  try {
+    const [head, body, signature] = token.split('.'), { kid, alg } = readPart(head);
+    const { keys } = await fetch('https://www.googleapis.com/oauth2/v3/certs').then(r => r.json());
+    const jwk = alg === 'RS256' && keys.find(k => k.kid === kid);
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    if (!await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, unbase(signature), enc.encode(head + '.' + body))) return null;
+    const who = readPart(body);
+    const ok = ['https://accounts.google.com', 'accounts.google.com'].includes(who.iss) && who.aud === env.GOOGLE_CLIENT_ID && who.exp * 1000 > Date.now() && who.nonce === nonce && who.sub;
+    return ok ? who : null;
+  } catch { return null; }
+}
+async function fromGoogle(env, url, form) {
+  const request = await openRequest(env, form.get('state'));
+  const who = await googleClaims(env, String(form.get('id_token') || ''), request.id);
+  if (!who) return Response.redirect(`${url.origin}/enter?p=${request.id}#${new URLSearchParams({ e: 'O Google não confirmou o login. Tente de novo.' })}`, 303);
   let user = await one(env, 'SELECT id, name FROM users WHERE google = ?', who.sub);
   if (!user) { // primeira vez: guarda só o identificador e um nome de usuário, sem e-mail
     const base = String(who.given_name || who.name || 'Jogador').replace(/[^\p{L}\p{N}_. -]/gu, '').trim().slice(0, 12) || 'Jogador';
@@ -144,7 +153,7 @@ async function fromGoogle(env, url) {
     user = await one(env, 'SELECT id, name FROM users WHERE google = ?', who.sub);
   }
   const { token, name } = await startSession(env, user);
-  return Response.redirect(`${url.origin}/enter?p=${request.id}#${new URLSearchParams({ t: token, n: name })}`, 302);
+  return Response.redirect(`${url.origin}/enter?p=${request.id}#${new URLSearchParams({ t: token, n: name })}`, 303);
 }
 
 export default {
@@ -154,7 +163,8 @@ export default {
       if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
       if (request.method === 'GET' && url.pathname === '/enter') return new Response(page(!!env.GOOGLE_CLIENT_ID), { headers: { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' } });
       if (env.GOOGLE_CLIENT_ID && url.pathname === '/google') return toGoogle(env, url);
-      if (env.GOOGLE_CLIENT_ID && url.pathname === '/google/back') return await fromGoogle(env, url);
+      if (env.GOOGLE_CLIENT_ID && url.pathname === '/google/back' && request.method === 'POST') return await fromGoogle(env, url, new URLSearchParams(await request.text()));
+      if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/privacidade')) return new Response(url.pathname === '/' ? home : privacy, { headers: { 'content-type': 'text/html; charset=utf-8' } });
       const route = routes[`${request.method} ${url.pathname}`];
       if (!route) return json({ error: 'Não encontrado.' }, 404);
       const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
