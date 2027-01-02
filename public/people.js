@@ -216,17 +216,21 @@ function chalkPose(p, dt) {
 }
 
 // ---------- tacada: inclinado sobre a mesa, uma mão na frente e a outra no cabo ----------
-let cueLine = null; // { tip, back }: ponta do taco e direção (unitária) até o cabo
+let cueLine = null; // { tip, back, pull }: ponta do taco, direção (unitária) até o cabo e recuo em metros
 export const setCueLine = line => { cueLine = line; };
 const along = s => cueLine.tip.clone().addScaledVector(cueLine.back, s);
 function shootPose(p, dt) {
   p.lean = (p.lean ?? 0) + ((p.shooting && cueLine ? 1 : 0) - (p.lean ?? 0)) * Math.min(1, dt * 4);
-  if (p.lean < 0.02 || !cueLine) return;
-  const k = p.lean, flat = Math.hypot(cueLine.back.x, cueLine.back.z) || 1, bx = cueLine.back.x / flat, bz = cueLine.back.z / flat;
+  if (p.shooting && cueLine) p.cueLine = cueLine;
+  const line = p.cueLine; // ao terminar, levanta aos poucos a partir da última posição
+  if (p.lean < 0.02 || !line) return;
+  // corpo e mão da frente ficam parados; só a mão de trás vai e vem com o taco
+  const rest = line.tip.clone().addScaledVector(line.back, -line.pull), onRest = s => rest.clone().addScaledVector(line.back, s);
+  const k = p.lean, flat = Math.hypot(line.back.x, line.back.z) || 1, bx = line.back.x / flat, bz = line.back.z / flat;
   // pés fora da mesa, na linha do taco, um pouco à esquerda dele para o cabo passar junto ao quadril direito
   let far = 0.85;
-  while (far < 1.6 && Math.abs(cueLine.tip.x + bx * far) < 1.45 && Math.abs(cueLine.tip.z + bz * far) < 0.92) far += 0.05;
-  const ry = Math.atan2(-bx, -bz), x = cueLine.tip.x + bx * far + Math.cos(ry) * 0.2, z = cueLine.tip.z + bz * far - Math.sin(ry) * 0.2;
+  while (far < 1.6 && Math.abs(rest.x + bx * far) < 1.45 && Math.abs(rest.z + bz * far) < 0.92) far += 0.05;
+  const ry = Math.atan2(-bx, -bz), x = rest.x + bx * far + Math.cos(ry) * 0.2, z = rest.z + bz * far - Math.sin(ry) * 0.2;
   p.root.position.set(blend(p.root.position.x, x, k), p.root.position.y, blend(p.root.position.z, z, k));
   p.root.rotation.y = p.root.rotation.y + Math.atan2(Math.sin(ry - p.root.rotation.y), Math.cos(ry - p.root.rotation.y)) * k;
   p.body.position.y -= 0.09 * k;
@@ -239,8 +243,8 @@ function shootPose(p, dt) {
   });
   p.root.updateMatrixWorld(true);
   const local = point => p.root.worldToLocal(point);
-  reach(p, p.arms[1], 1, local(along(Math.max(0.18, far - 0.55)).setY(along(0.3).y + 0.015)), k);
-  reach(p, p.arms[0], -1, local(along(Math.min(1.36, far + 0.15))), k); // acompanha o vai e vem
+  reach(p, p.arms[1], 1, local(onRest(Math.max(0.18, far - 0.55)).setY(onRest(0.3).y + 0.015)), k);
+  reach(p, p.arms[0], -1, local(line.tip.clone().addScaledVector(line.back, Math.min(1.36, far + 0.15))), k); // acompanha o vai e vem
 }
 // o taco não atravessa ninguém: quem está no caminho chega para o lado
 export function clearCue() {

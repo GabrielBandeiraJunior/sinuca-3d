@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { R, TABLE, makeBall, strike, step, isMoving } from './public/shared/physics.js';
 import { newState, place, beginShot, playShot, endShot, groupOf, minElevation } from './public/shared/game.js';
 import { newRadio, control, parseLink, position } from './public/shared/radio.js';
+import { botStroke, netStroke, through } from './public/stroke.js';
 import { lessonState, judge, AIM } from './public/shared/lessons.js';
 
 let failed = 0;
@@ -153,4 +154,17 @@ test('cada jogo joga uma saída completa sem quebrar', () => { for (const game o
   test('mata-mata: com 5 jogadores cada um tem 3 bolas', () => { const s = mata({}, null, 5); assert.equal(s.players, 5); assert.equal(s.balls.filter(b => b.in && b.n).length, 14); });
   test('mata-mata: uma partida inteira de bot termina', () => { const s = newState(0, 'matamata', 3); for (let i = 0; i < 80 && s.winner === null; i++) { const c = s.balls[0]; const t = s.balls.filter(b => b.in && b.n)[i % 5] ?? s.balls[1]; playShot(s, shot({ angle: Math.atan2(t.z - c.z, t.x - c.x), power: 3 })); } assert.ok(s.winner !== null || s.balls.filter(b => b.in && b.n).length < 15); });
 }
+// taco do bot e do adversário: encosta na branca em movimento, no instante em que a bola sai
+for (const power of [0.3, 1, 3.4, 6]) test(`taco: força ${power} chega na branca sem parar antes`, () => {
+  for (const at of [t => botStroke(t, power), t => netStroke(t, null, power), t => netStroke(t, 0.15, power)]) {
+    let t = 0; while (!at(t).hit && t < 5) t += 0.001;
+    assert.ok(t < 2.5);
+    assert.ok(at(t).pull < 0.002);
+    assert.ok(at(t - 0.03).pull > 0.01, 'parado na branca antes do toque');
+  }
+  const line = { x: 1.05, y: R, z: 0, angle: 0, elev: 5, top: 0, power };
+  assert.ok(through(0, line) > -1e-9 && through(0.4, line) < 0 && through(0.4, line) >= -0.0703);
+});
+test('taco: sem recuo visível a bola sai na hora', () => assert.equal(netStroke(0, 0, 3).hit, true));
+
 process.exit(failed ? 1 : 0);

@@ -210,17 +210,10 @@ body.ended .score .mini, body.ended .score .chip { display: none; }
 body.ended:not(.walking) .status { border: 0; background: none; box-shadow: none; padding: 10px 0 0; }
 body.ended #chalkTxt { display: none; }
 body.ended:not(.walking) :is(.side, #spin, #topright, #help, #walkbar, #matchbar) { display: none; }
-/* enquanto a faixa do vencedor aparece, os botões ficam logo abaixo dela, nunca cobertos */
-body.ended:not(.walking):has(#banner.final.show) #hud { top: calc(50% + 100px); background: none; border: 0; box-shadow: none; }
-body.ended:not(.walking):has(#banner.final.show) :is(#endhead, #hud .score, #hud .status) { display: none; }
 
 #banner { position: fixed; top: 150px; left: 50%; transform: translateX(-50%); z-index: 8; box-sizing: border-box; width: max-content; max-width: min(460px, 80vw); padding: 9px 22px; text-align: center; font: 600 14px var(--body); color: #ffdad9; background: linear-gradient(180deg, #7c2227, #581519); border: 2px solid #d8a742; border-radius: 10px; box-shadow: 0 0 0 4px var(--wood), 0 8px 20px #000a; pointer-events: none; opacity: 0; transition: opacity .25s; }
 #banner.win { background: linear-gradient(180deg, #15623a, #0c4025); color: #f4fff7; }
 #banner.show { opacity: 1; }
-#banner.final { top: 50%; transform: translate(-50%, -50%); width: min(430px, 86vw); max-width: none; padding: 20px 24px; background: var(--felt-bg); box-shadow: var(--frame); color: var(--text); font-weight: 400; }
-#banner.final b { display: block; font: 700 34px/38px var(--head); color: var(--brass); margin-bottom: 6px; }
-#banner.final.lost b { color: var(--danger); }
-#banner.final span { font-size: 13px; color: var(--mute); }
 
 /* ---------- laterais, efeito, ajuda ---------- */
 .side { top: 47%; transform: translateY(-50%); width: 132px; padding: 12px 10px; text-align: center; opacity: .88; }
@@ -282,9 +275,9 @@ body:not(.walking) #walkbar #wheelbtn { display: none; }
 /* ---------- roda de animações ---------- */
 #wheel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; width: min(460px, 90vw, 76vh); aspect-ratio: 1; border-radius: 50%; border: 3px solid var(--brass-mid);
   background: repeating-conic-gradient(from 22.5deg, transparent 0 44.6deg, #c0903866 44.6deg 45deg), var(--felt-bg); box-shadow: 0 0 0 6px var(--wood), 0 0 0 8px var(--brass-dark), 0 0 0 100vmax rgba(5, 3, 2, .45); }
-#wheel button { position: absolute; transform: translate(-50%, -50%); width: 24%; height: 15%; min-height: 0; padding: 0; display: flex; flex-direction: column-reverse; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 12px; background: none; box-shadow: none; color: var(--text); font-size: 14px; }
+#wheel button { pointer-events: none; position: absolute; transform: translate(-50%, -50%); width: 24%; height: 15%; min-height: 0; padding: 0; display: flex; flex-direction: column-reverse; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 12px; background: none; box-shadow: none; color: var(--text); font-size: 14px; }
 #wheel button kbd { margin: 0; }
-#wheel button:hover, #wheel button:focus-visible { background: linear-gradient(#f5be48, #8a6400); color: #231400; transform: translate(-50%, -50%) scale(1.1); }
+#wheel button.on, #wheel button:focus-visible { background: linear-gradient(#f5be48, #8a6400); color: #231400; transform: translate(-50%, -50%) scale(1.1); }
 #wheelname { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 30%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; text-align: center; font: 700 16px/1.15 var(--head); pointer-events: none; box-shadow: none; }
 
 /* com o menu aberto, nada da barra do bar aparece */
@@ -396,8 +389,6 @@ body:has(#menu:not([style*="display: none"])) :is(#walkbar, #wheel, #lobby, #dar
 #endhead .flag { width: 18px; height: 18px; }
 #endhead b { flex: 1; font-weight: 700; }
 body.ended .score .p.champ :is(b, small) { color: var(--brass); }
-#banner.final.win::before { content: '★'; display: grid; place-items: center; width: 40px; height: 40px; margin: 0 auto 10px; border-radius: 50%; font-size: 22px; background: linear-gradient(#f5be48, #8a6400); color: #231400; border: 2px solid #ffe29e; }
-#banner.final.lost::before { content: '✕'; background: linear-gradient(#a33339, #581519); color: #ffebeb; border-color: #d8a742; }
 
 #points:not(:empty) { border-left: 1px solid var(--brass-line); padding-left: 12px; font: 600 12px var(--mono); color: var(--brass); }
 .side p { margin: 6px 0 0; font-size: 12px; color: var(--mute); }
@@ -494,10 +485,7 @@ body.touch #spin :is(.elevrow, #elev) { grid-column: 2; }
   .vs { font-size: 17px; gap: 6px; }
   .status { padding: 3px 8px; font-size: 11px; }
   #banner { top: 96px; }
-  #banner.final { top: 40%; padding: 12px 18px; }
-  #banner.final b { font-size: 24px; line-height: 28px; }
   body.ended:not(.walking) #hud { max-width: 92vw; padding: 12px 16px; }
-  body.ended:not(.walking):has(#banner.final.show) #hud { top: calc(40% + 100px); }
   #lesson { top: auto; transform: none; bottom: 70px; left: 8px; right: 84px; width: auto; max-height: 38vh; overflow: auto; }
   #matchbar { top: 62px; right: 8px; }
   #chat { top: 8px; bottom: 8px; left: 8px; width: min(320px, 70vw); }
@@ -530,3 +518,16 @@ body.touch #spin :is(.elevrow, #elev) { grid-column: 2; }
 #menu > *, #radio, #queue li, #walkbar button { animation: surge .22s ease-out backwards; }
 /* qualidade mínima: sem animação nem sombras grandes, que pesam sem placa de vídeo */
 body.minimal #menu > *, body.minimal #radio, body.minimal #queue li, body.minimal #walkbar button { animation: none; }
+
+/* treino: bandeja para editar a mesa */
+#tray { left: 50%; top: auto; bottom: 14px; transform: translateX(-50%); z-index: 20; width: max-content; max-width: min(620px, 94vw); padding: 10px 14px; text-align: center; font-size: 12px; }
+#tray[hidden] { display: none; }
+#tray p { margin: 0 0 8px; }
+#trayballs { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+#trayballs button { width: 34px; height: 34px; min-height: 0; padding: 0; display: grid; place-items: center; opacity: .35; }
+#trayballs button.in { opacity: 1; }
+#arrange:not([hidden]) { font-size: 13px; width: auto; padding-inline: 12px; }
+body:has(#tray:not([hidden])) :is(#spin, #walkbar, #strokepad) { display: none; }
+body:has(#menu:not([style*="display: none"])) #tray { display: none; }
+/* no treino livre não há dois jogadores: sem os painéis laterais, que cobriam os botões do treino */
+body:has(#arrange:not([hidden])) .side { display: none; }

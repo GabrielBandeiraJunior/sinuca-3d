@@ -112,7 +112,6 @@ Se quem sofreu a falta já está só com a preta, a bola de castigo é a própri
 - acertar primeiro uma bola do adversário (se for de propósito, saem duas bolas dele)
 - encaçapar uma bola do adversário (ela fica fora)
 - bater primeiro na preta antes da hora
-- bi-toque, com a branca quase colada em outra bola
 
 "De propósito" significa mirar direto e com pelo menos meia bola em uma bola do adversário. Se quem cometer essa falta tiver um adversário com apenas uma bola restante, perde a partida.
 

@@ -116,7 +116,7 @@ export function endVariant(state, rec) {
   const low = Math.min(...alive(state).map(b => b.n), ...down);
   const foul = cueDown ? 'branca encaçapada' : first === null ? 'não acertou nenhuma bola'
     : state.game !== 'straight' && first !== low ? `tinha de bater primeiro na bola ${low}`
-    : rec.doubleHit ? 'bi-toque' : off.length ? 'bola fora da mesa' : null;
+    : off.length ? 'bola fora da mesa' : null;
   state.fouls[me] = foul ? state.fouls[me] + 1 : 0;
   if (state.game === 'straight') return straight(state, me, foul, cueDown, pocketed.filter(n => n), off.filter(n => n));
 
@@ -150,7 +150,7 @@ function matamata(state, rec, cueDown) {
   const me = state.cur, { first, pocketed, off } = rec;
   const before = [...Array(state.players).keys()].filter(i => [...ballsOf(state, i), ...[...pocketed, ...off].filter(n => owner(state, n) === i)].length);
   const foul = cueDown ? 'branca encaçapada' : first === null ? 'não acertou nenhuma bola' : owner(state, first) === me ? 'bateu primeiro numa bola sua'
-    : rec.doubleHit ? 'bi-toque' : off.some(n => n) ? 'bola fora da mesa' : null;
+    : off.some(n => n) ? 'bola fora da mesa' : null;
   for (const n of off) if (n) respot(state, n, FOOT_X, 0);
   let note = '';
   if (foul) {
@@ -209,7 +209,7 @@ function snooker(state, rec, cueDown, down) {
   // quais bolas podiam cair: as vermelhas, ou a colorida escolhida (a primeira tocada)
   const mayPot = n => colourOn ? n === colourOn : onRed ? n <= 15 : n === first;
   const foul = cueDown ? 'branca encaçapada' : first === null ? 'não acertou nenhuma bola' : !isOn(first) ? 'bateu na bola errada'
-    : rec.doubleHit ? 'bi-toque' : off.length ? 'bola fora da mesa' : pocketed.some(n => n && !mayPot(n)) ? 'encaçapou bola errada' : null;
+    : off.length ? 'bola fora da mesa' : pocketed.some(n => n && !mayPot(n)) ? 'encaçapou bola errada' : null;
   const points = foul ? 0 : pocketed.filter(n => n).reduce((sum, n) => sum + value(n), 0);
   const penalty = foul ? Math.max(4, ...[colourOn, first, ...down].filter(Boolean).map(value)) : 0;
   state.score[me] += points; state.score[op] += penalty;

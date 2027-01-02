@@ -83,7 +83,6 @@ export function beginShot(state, shot) {
   const g = state.groups[state.turn];
   const rec = {
     first: null, pocketed: [], off: [],
-    doubleHit: !!aim && aim.t < 0.003 && aim.full > 0.3,
     intent: !!aim && !!g && groupOf(aim.n) !== null && groupOf(aim.n) !== g && aim.full >= 0.5,
     onBlack: !!g && left(state, g).length === 0,
   };
@@ -114,7 +113,7 @@ export function endShot(state, rec) {
     if (isBreak) respot(state, 8);
     else if (cueDown) return finish(op, 'preta e branca caíram juntas.');
     else if (pocketed.includes(8)) {
-      if (rec.onBlack && first === 8 && !rec.doubleHit) return finish(me, 'preta encaçapada!');
+      if (rec.onBlack && first === 8) return finish(me, 'preta encaçapada!');
       return finish(op, 'preta caiu antes da hora.');
     } else respot(state, 8);
   }
@@ -122,7 +121,6 @@ export function endShot(state, rec) {
   let foul = null;
   if (cueDown) foul = 'branca encaçapada';
   else if (first === null) foul = 'não acertou nenhuma bola';
-  else if (rec.doubleHit) foul = 'bi-toque';
   else if (g && first === 8 && !rec.onBlack) foul = 'bateu primeiro na preta';
   else if (!g && first === 8 && !isBreak) foul = 'bateu primeiro na preta';
   else if (g && first !== 8 && groupOf(first) !== g) foul = rec.intent ? 'acertou de propósito bola do adversário' : 'acertou bola do adversário';

@@ -275,11 +275,11 @@ let sharp = 1, time = 0, count = 0, calm = 0;
 // no automático, se mesmo desenhando menor continuar abaixo de 35 quadros, desce um nível
 let since = performance.now(), previous = since, struggling = 0;
 function lower(average) {
-  if (graphics.quality !== 'auto' || graphics.level === 'minimo' || document.hidden || performance.now() - since < 10000) return;
+  if (graphics.quality !== 'auto' || ['leve', 'minimo'].includes(graphics.level) || document.hidden || performance.now() - since < 10000) return;
   struggling = average > 1 / Math.min(35, (graphics.fps || 60) * 0.8) ? struggling + 1 : 0;
   if (struggling < 5) return;
   struggling = 0; since = performance.now(); sharp = 1;
-  setLevel({ talo: 'medio', medio: 'leve' }[graphics.level] ?? 'minimo');
+  setLevel({ talo: 'medio' }[graphics.level] ?? 'leve'); // nunca desliga a aceleração sozinho
   const toast = document.getElementById('toast');
   toast.textContent = 'Gráficos reduzidos para o jogo ficar leve. Mude em Configurações > Gráficos.';
   setTimeout(() => { toast.textContent = ''; }, 5000);

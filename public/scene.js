@@ -29,7 +29,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x222018, 0.5));
 for (const x of [-0.6, 0.6]) {
   const l = new THREE.SpotLight(0xfff1d6, 6, 0, 0.95, 0.6, 1.6);
   l.position.set(x, 1.5, 0); l.target.position.set(x, 0, 0);
-  l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.bias = -0.0002;
+  l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.bias = -0.0002; l.shadow.normalBias = 0.015; // sem o normalBias o piso e o balcão podem sombrear a si mesmos, em listras
   scene.add(l, l.target);
 }
 

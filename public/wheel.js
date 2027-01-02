@@ -11,7 +11,7 @@ const wheel = $('wheel'), IDLE = 'Animações';
 let picked = null;
 
 export const closeWheel = () => { wheel.hidden = true; picked = null; };
-export function openWheel() { picked = null; $('wheelname').textContent = IDLE; wheel.hidden = false; }
+export function openWheel() { point(-1); wheel.hidden = false; }
 // soltar a tecla faz a opção apontada; sem nenhuma, só fecha
 export function releaseWheel() {
   if (wheel.hidden) return;
@@ -28,11 +28,25 @@ ITEMS.forEach(([name, key, run, icon], i) => {
   button.append(top);
   button.style.left = 50 + Math.cos(angle) * 37 + '%';
   button.style.top = 50 + Math.sin(angle) * 40 + '%';
-  button.onpointerenter = () => { picked = run; $('wheelname').textContent = name; };
-  button.onpointerleave = () => { picked = null; $('wheelname').textContent = IDLE; };
   button.onclick = () => { closeWheel(); run(); };
   wheel.append(button);
 });
+// vale a fatia inteira, não só o texto: o ângulo do ponteiro diz a ação; no miolo e fora da roda, nenhuma
+const buttons = [...wheel.querySelectorAll('button')];
+function sector(e) {
+  const r = wheel.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5, d = Math.hypot(x, y);
+  if (d < 0.15 || d > 0.5) return -1;
+  return (Math.round((Math.atan2(y, x) / (Math.PI * 2) + 0.25) * ITEMS.length) + ITEMS.length) % ITEMS.length;
+}
+function point(i) {
+  buttons.forEach((b, k) => b.classList.toggle('on', k === i));
+  picked = ITEMS[i]?.[2] ?? null;
+  $('wheelname').textContent = ITEMS[i]?.[0] ?? IDLE;
+}
+wheel.onpointermove = e => point(sector(e));
+wheel.onpointerleave = () => point(-1);
+wheel.addEventListener('click', e => { if (!e.target.closest('button')) buttons[sector(e)]?.click(); });
 $('wheelbtn').onclick = () => wheel.hidden ? openWheel() : closeWheel();
 addEventListener('keyup', e => { if (e.key.toLowerCase() === 'g') releaseWheel(); });
 addEventListener('blur', closeWheel);

@@ -18,7 +18,13 @@ const oldGpu = /intel(?!.*\b(arc|iris|uhd)\b).*\bhd graphics|swiftshader|softwar
 export const graphics = { scale: weakGpu ? 1 : 1.5, shadows: weakGpu ? 1024 : 2048, fps: 0, antialias: 1, effects: 1, auto: 1, lights: 1, simple: 0, power: 'high-performance', quality: 'auto', ...saved };
 // primeira vez num vídeo antigo: já começa no nível leve
 if (oldGpu && !saved.quality) Object.assign(graphics, pick('leve'), { level: 'leve' });
-// sem aceleração gráfica, no automático, vai direto para o mínimo
+// aceleração gráfica é escolha à parte, ligada por padrão em qualquer qualidade. Desligada, vale o modo 'minimo'
+graphics.accel ??= 1;
+const autoLevel = () => software ? 'minimo' : oldGpu ? 'leve' : weakGpu ? 'medio' : 'talo';
+// 'Mínima' já foi uma qualidade: quem ficou nela, e tem a aceleração ligada, volta ao automático
+if (graphics.accel && !software && (graphics.quality === 'minimo' || graphics.level === 'minimo')) Object.assign(graphics, pick(autoLevel()), { level: autoLevel(), quality: 'auto' });
+if (software && graphics.quality === 'minimo') graphics.quality = 'auto';
+// navegador sem aceleração (o processador desenha tudo): no automático, usa o modo leve para dar para jogar
 if (software && graphics.quality === 'auto') Object.assign(graphics, pick('minimo'), { level: 'minimo' });
 graphics.level ??= weakGpu ? 'medio' : 'talo';
 // resolução é escolha à parte: os níveis de qualidade não mexem nela. Um número é fixo (1 = a da tela; acima disso,
@@ -39,6 +45,23 @@ export async function setLevel(level) {
   store(); applyGraphics();
 }
 const store = () => { localStorage.graphics = JSON.stringify(graphics); };
+
+// desligar guarda os ajustes em uso; ligar devolve exatamente os mesmos
+const KEPT = ['level', 'scale', 'shadows', 'effects', 'antialias', 'lights', 'simple', 'fps', 'res'];
+async function setAccel(on) {
+  const { fx, setFx } = await import('./fx.js');
+  let next;
+  if (on) next = graphics.kept ?? { ...pick(autoLevel()), level: autoLevel() };
+  else {
+    graphics.kept = { ...Object.fromEntries(KEPT.map(key => [key, graphics[key]])), fx: { ...fx } };
+    next = { ...pick('minimo'), level: 'minimo', res: 'auto' };
+  }
+  const { fx: effects, ...values } = next;
+  Object.assign(graphics, values, { accel: +on });
+  if (on) delete graphics.kept;
+  for (const [key, value] of Object.entries(effects)) setFx(key, value);
+  store(); applyGraphics();
+}
 
 // materiais simples no nível leve: o cálculo de luz por pixel fica bem mais barato. Bolas e personagens ficam como são.
 // No mínimo, o cenário não calcula luz nenhuma; só bolas, taco e personagens mantêm um sombreado simples
@@ -116,17 +139,23 @@ export function graphicsPanel(panel) {
     };
     row.append(label, select); panel.append(row);
   };
+  const accel = document.createElement('select'), accelRow = document.createElement('label');
+  accel.append(new Option('Ligada', 1), new Option('Desligada (PC sem placa de vídeo)', 0));
+  accel.value = graphics.accel;
+  accel.onchange = async () => { await setAccel(accel.value === '1'); panel.replaceChildren(); graphicsPanel(panel); };
+  accelRow.append('Aceleração gráfica', accel); panel.append(accelRow);
   const quality = document.createElement('select'), qualityRow = document.createElement('label');
-  for (const [value, text] of [['auto', 'Automática'], ['talo', 'No talo'], ['medio', 'Média'], ['leve', 'Leve (PC fraco)'], ['minimo', 'Mínima (sem aceleração)'], ['custom', 'Personalizada']]) quality.append(new Option(text, value));
+  for (const [value, text] of [['auto', 'Automática'], ['talo', 'No talo'], ['medio', 'Média'], ['leve', 'Leve (PC fraco)'], ['custom', 'Personalizada']]) quality.append(new Option(text, value));
   quality.value = graphics.quality;
   quality.onchange = async () => {
     graphics.quality = quality.value;
     if (LEVELS[quality.value]) await setLevel(quality.value);
-    else if (quality.value === 'auto') await setLevel(software ? 'minimo' : oldGpu ? 'leve' : weakGpu ? 'medio' : 'talo');
+    else if (quality.value === 'auto') await setLevel(autoLevel());
     store();
     panel.replaceChildren(); graphicsPanel(panel); // mostra os valores que o nível escolheu
   };
   qualityRow.append('Qualidade', quality); panel.append(qualityRow);
+  quality.disabled = !graphics.accel; // sem aceleração só existe um jeito de desenhar
   choice('Resolução', 'res', [['auto', 'Automática'], [0.5, 'Baixa (50%)'], [0.75, 'Média (75%)'], [1, 'Nativa (100%)'], [1.5, 'Alta (150%)'], [2, 'Máxima (200%)']]);
   choice('Sombras', 'shadows', [[0, 'Desligadas'], [512, 'Baixas'], [1024, 'Médias'], [2048, 'Altas']]);
   choice('Efeitos visuais', 'effects', [[1, 'Ligados'], [0, 'Desligados']]);
@@ -146,6 +175,6 @@ export function graphicsPanel(panel) {
   });
   const name = gpuName();
   panel.append(Object.assign(document.createElement('small'), {
-    textContent: software ? 'Aceleração gráfica DESLIGADA: o jogo usa a qualidade mínima. Se puder, ligue nas configurações do navegador.' : `Aceleração gráfica ativa: ${name.replace(/^ANGLE \((.*)\)$/, '$1').split(',').slice(0, 2).join(',')}`,
+    textContent: software ? 'O NAVEGADOR está com a aceleração gráfica desligada, e o jogo não consegue ligar por ele: ative nas configurações do navegador (Sistema).' : `Aceleração gráfica ativa: ${name.replace(/^ANGLE \((.*)\)$/, '$1').split(',').slice(0, 2).join(',')}`,
   }));
 }

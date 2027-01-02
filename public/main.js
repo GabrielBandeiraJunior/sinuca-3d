@@ -2,7 +2,7 @@
 import { label } from './icons.js';
 import * as THREE from 'three';
 import { renderer, scene, camera, cueStick, setCue, syncBalls, lamp, updateFalls } from './scene.js';
-import { R, step, isMoving } from './shared/physics.js';
+import { R, makeBall, step, isMoving } from './shared/physics.js';
 import { initSound, play, ui, rolling, setListener } from './sound.js';
 import { prefs } from './settings.js';
 import { newState, place, beginShot, endShot, cloneState, minElevation } from './shared/game.js';
@@ -13,6 +13,7 @@ import * as tutorial from './tutorial.js';
 import { radio } from './bar.js';
 import { openRadio, closeRadio, setRadioRoom, radioError, enterMatch, leaveMatch, show as showRadio } from './radio-ui.js';
 import * as people from './people.js';
+import { botStroke, netStroke, through, FOLLOW } from './stroke.js';
 import { openWheel, closeWheel } from './wheel.js';
 import { initFesta, setScore, chime, claps, toggleDarts, throwDart, throwingDarts, otherDart, updateFesta } from './festa.js';
 import { initFicha, setFicha, setFichaId, useFicha, updateFicha } from './ficha.js';
@@ -31,12 +32,16 @@ const $ = id => document.getElementById(id);
 const DT = 1 / 2000, MAX_POWER = 6;
 let mode = null, level = 'medio', state = newState(), anim = null, ws = null, seat = 0, players = [true, true];
 let bot = null, botAim = null;
+let incoming = null; // tacada de outra pessoa que chegou: o taco ainda está indo até a branca
+let follow = null;   // taco passando do ponto depois do toque (bot e outras pessoas)
+let shooterId = null, latePose = null; // quem está tacando, e a pose dele que espera o fim do movimento
+const swinging = () => !!incoming || !!follow;
 let yaw = 0, pitch = 0.3, dist = 0.9, topView = false, snap = false;
 let side = 0, top = 0, elev = 0, pull = 0, drag = null, remoteAim = null;
 // câmera livre (fora da sua vez), separada da mira para não mexer nela
 let freeYaw = 0, freePitch = 0.75, freeDist = 2.2;
 const keys = new Set();
-let names = [], wins = [0, 0], counted = false, lastShot = null, replaying = null, moving = null, lastMsg = '', bannerTimer = 0, retry = 0;
+let names = [], wins = [0, 0], counted = false, lastShot = null, replaying = null, moving = null, arranging = false, lastMsg = '', bannerTimer = 0, retry = 0;
 const token = sessionStorage.token ??= Math.random().toString(36).slice(2) + Date.now().toString(36);
 const myName = () => $('name').value.replace(/[<>&"']/g, '').trim().slice(0, 16);
 $('name').value = localStorage.name || '';
@@ -106,7 +111,7 @@ function setWalk(on) {
 }
 const spectator = () => mode === 'lan' && seat < 0;
 const myTurn = () => mode === 'local' || mode === 'treino' || (mode === 'bot' && state.turn === 0) || (mode === 'lan' && state.turn === seat);
-const canAct = () => mode && !walk.on && !anim && state.winner === null && myTurn() && (mode !== 'lan' || players.every(Boolean));
+const canAct = () => mode && !arranging && !walk.on && !anim && state.winner === null && myTurn() && (mode !== 'lan' || players.every(Boolean));
 
 // ---------- fluxo da partida ----------
 function playerName(i) {
@@ -232,10 +237,10 @@ function hud() {
     const champ = mata() ? playerName(state.winner) : mode === 'bot' && state.winner === 1 ? 'Bot' : names[state.winner] || (mode === 'bot' ? myName() || 'Você' : `Jogador ${state.winner + 1}`);
     offlineScore[champ] = (offlineScore[champ] ?? 0) + 1; setScore(offlineScore); return hud(); }
   let msg = state.msg.replace(/Jogador ([1-5])/g, (_, n) => playerName(n - 1)).replace('Vez do Você', 'Sua vez').replace(/(para|Vez do|o) o? ?Você/g, '$1 você');
-  if (msg !== lastMsg && !replaying) { // falta e vitória aparecem grandes no meio da tela
+  if (msg !== lastMsg && !replaying) { // a falta aparece grande no meio da tela; o fim de partida tem a própria janela
     lastMsg = msg;
     if (mode && /\bfalta\b/i.test(msg)) ui('falta');
-    if (mode && state.winner !== null) banner(result().title, true, msg);
+    if (mode && state.winner !== null) $('banner').className = '';
     else if (mode && msg.startsWith('Falta')) banner(msg);
   }
   const over = !!mode && !replaying && state.winner !== null;
@@ -265,20 +270,20 @@ function result() {
   const won = state.winner === mine;
   return { title: won ? 'Você venceu!' : 'Derrota', lost: !won, tag: won ? 'Vitória' : 'Derrota' };
 }
-function banner(text, win, detail) {
+function banner(text, win) {
   const el = $('banner');
   el.textContent = text;
-  if (detail) el.replaceChildren(Object.assign(document.createElement('b'), { textContent: text }), Object.assign(document.createElement('span'), { textContent: detail }));
-  el.className = 'show' + (win ? ' win' : '') + (detail ? ' final' + (result().lost ? ' lost' : '') : '');
+  el.className = 'show' + (win ? ' win' : '');
   clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => { el.className = win ? 'win' : ''; }, win ? 4000 : 2500);
+  bannerTimer = setTimeout(() => { el.className = win ? 'win' : ''; }, 2500);
 }
 
-const canReplay = () => !!lastShot && !anim && !botAim && (mode !== 'bot' || state.turn === 0 || state.winner !== null);
+const canReplay = () => !!lastShot && !anim && !botAim && !incoming && (mode !== 'bot' || state.turn === 0 || state.winner !== null);
 function buttons() {
   $('replay').hidden = !canReplay();
   $('undo').hidden = !(mode === 'treino' && lastShot && !anim);
   $('rack').hidden = mode !== 'treino';
+  trayUpdate();
 }
 
 // ---------- replay e treino ----------
@@ -306,6 +311,36 @@ function rack() {
   state = newState(0, chosenGame()); state.msg = 'Treino livre.'; lastShot = null;
   syncBalls(state.balls); faceCue(); hud();
 }
+// editar a mesa (só no treino livre): arrastar qualquer bola, tirar e devolver
+function trayUpdate() {
+  const can = mode === 'treino' && lesson === null && !replaying;
+  if (!can || walk.on) arranging = false;
+  $('arrange').hidden = !can || walk.on;
+  $('arrange').classList.toggle('primary', arranging);
+  $('tray').hidden = !arranging;
+  if (!arranging) return;
+  $('trayballs').replaceChildren(...state.balls.slice(1).map(b => {
+    const chip = Object.assign(document.createElement('button'), { type: 'button', innerHTML: miniBall(b.n), title: b.in ? 'Tirar da mesa' : 'Colocar na mesa' });
+    chip.className = b.in ? 'in' : '';
+    chip.onclick = () => { if (anim) return; if (b.in) b.in = false; else addBall(b); edited(); };
+    return chip;
+  }));
+}
+function edited() { lastShot = null; state.breakShot = false; syncBalls(state.balls); hud(); }
+// devolve no lugar livre mais perto do meio da mesa
+function addBall(ball) {
+  for (let i = 0; i < 600; i++) {
+    const d = 2.1 * R * Math.sqrt(i) * 0.6, a = i * 2.4, x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (Math.abs(x) > 1.12 - R || Math.abs(z) > 0.56 - R || state.balls.some(o => o.in && Math.hypot(o.x - x, o.z - z) < 2 * R)) continue;
+    return Object.assign(ball, makeBall(ball.n, x, z));
+  }
+}
+$('arrange').onclick = () => {
+  if (anim) return;
+  arranging = !arranging; drag = moving = null; pull = 0; topView = arranging;
+  if (!arranging) faceCue();
+  hud();
+};
 function moveBall(b, p) {
   const x = Math.max(-1.12 + R, Math.min(1.12 - R, p.x)), z = Math.max(-0.56 + R, Math.min(0.56 - R, p.z));
   if (state.balls.every(o => o === b || !o.in || Math.hypot(o.x - x, o.z - z) >= 2 * R)) { b.x = x; b.z = z; syncBalls(state.balls); }
@@ -330,10 +365,34 @@ function startShot(shot, from, after) {
   if (beacon?.readyState === 1 && !replaying) tell2({ type: 'mirror', state: lastShot.before, shot });
   play(Math.hypot(shot.side, shot.top) > 0.52 ? 'miscue' : 'cue', shot.power * 1.3, state.balls[0].x, state.balls[0].z);
   effects.impact('cue', shot.power, state.balls[0].x, state.balls[0].z);
-  pull = 0; remoteAim = botAim = null;
+  pull = 0; remoteAim = botAim = null; follow = null;
   side = top = 0; setElev(0); moveDot();
   hud();
 }
+
+// tacada do bot ou de outra pessoa: o taco aparece batendo e passando do ponto
+function startOthersShot(shot, from, after) {
+  const { x, y, z } = (from ?? state).balls[0];
+  const line = { x, y, z, ...shot, elev: shownCue.elev ?? shot.elev };
+  startShot(shot, from, after);
+  follow = { ...line, t: 0 };
+}
+// chegou outra mensagem da mesa antes de o taco encostar: a tacada sai já
+function flushIncoming() {
+  if (!incoming) return;
+  const { shot, before, after } = incoming;
+  incoming = null;
+  startOthersShot(shot, before, after);
+}
+function receiveShot({ shot, before, after }) {
+  endReplay(); flushIncoming();
+  if (anim) state = anim.after ?? state;
+  anim = follow = null;
+  if (myTurn() && !watching) return startShot(shot, before, after); // a sua: o taco já bateu na sua tela
+  if (before) { state = cloneState(before); syncBalls(state.balls); }
+  incoming = { shot, before, after, pull: remoteAim ? shownCue.pull : null, t: 0 };
+}
+const shownCue = { angle: 0, pull: 0, elev: null, side: 0, top: 0 }; // taco do adversário como aparece agora
 
 function finishShot() {
   if (replaying) return endReplay();
@@ -378,7 +437,7 @@ function start(m, lv) {
   $('menu').style.display = 'none';
   document.body.classList.add('inmatch'); socialRoom(m === 'lan' && !watching);
   setWalk(false); people.clearOthers(); setRadioRoom(null); posed = '';
-  bot?.terminate(); botAim = anim = null;
+  bot?.terminate(); botAim = anim = incoming = follow = latePose = null;
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   lesson = null; $('lesson').hidden = true; document.body.classList.remove('lesson'); verified = []; voiceKey = '';
   state = newMatch(); seat = 0; players = [true, true];
@@ -399,7 +458,7 @@ function toMenu() {
   document.body.classList.remove('inmatch'); socialRoom(false);
   leaveMatch();
   setWalk(false); people.clearOthers(); setRadioRoom(null);
-  bot?.terminate(); botAim = anim = lastShot = replaying = null;
+  bot?.terminate(); botAim = anim = lastShot = replaying = incoming = follow = latePose = null;
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   clearTimeout(retry); announce();
   state = newState(0, chosenGame()); seat = 0; players = [true, true]; names = []; wins = [0, 0]; lastMsg = state.msg; $('banner').className = '';
@@ -420,6 +479,7 @@ function connect() {
   };
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data);
+    if (m.type === 'state') flushIncoming();
     if (m.names) { names = m.names; wins = m.wins; }
     if (m.verified) verified = m.verified;
     if (m.voice) voiceKey = m.voice;
@@ -432,18 +492,23 @@ function connect() {
     if (m.type === 'denied') { toMenu(); return alert(m.text); }
     if (m.type === 'chat') { if (m.from !== myId) ui('mensagem'); return chatMessage(m.name, m.text); }
     if (m.type === 'welcome') { seat = m.seat; setWalk(seat < 0 && !watching); }
-    else if (m.type === 'pose') return people.addOther(m);
-    else if (m.type === 'gone') return people.removeOther(m.id);
+    else if (m.type === 'pose') {
+      if (m.shooting) shooterId = m.id;
+      else if (m.id === shooterId && swinging()) { latePose = m; return; } // só levanta da mesa depois de terminar o movimento
+      if (m.id === latePose?.id) latePose = null;
+      return people.addOther(m);
+    }
+    else if (m.type === 'gone') { if (latePose?.id === m.id) latePose = null; return people.removeOther(m.id); }
     else if (m.type === 'radio') return showRadio(m.radio);
     else if (m.type === 'radioerror') return radioError(m.text);
-    else if (m.type === 'aim') remoteAim = m;
+    else if (m.type === 'aim') { if (!incoming) remoteAim = { ...m, shown: remoteAim?.shown }; }
     else if (m.type === 'state' && watching && anim) anim.after = m.state; // mostra o resultado quando as bolas pararem
     else if (m.type === 'state' && sameShot(m.state)) { players = m.players; anim.after = m.state; }
     else if (m.type === 'state') {
       const turnChanged = m.state.turn !== state.turn || m.state.breakShot !== state.breakShot;
       players = m.players; endReplay(); anim = null; state = m.state; syncBalls(state.balls);
       if (turnChanged) faceCue();
-    } else if (m.type === 'shot') { if (anim) state = anim.after; anim = null; startShot(m.shot, m.before, m.after); }
+    } else if (m.type === 'shot') receiveShot(m);
     if (table) setFicha({ lobby: table.lobby, can: !table.cupRoom && !table.lobby && ((table.after ?? table.state).winner !== null || !table.players.every(Boolean)) });
     hud();
   };
@@ -644,7 +709,7 @@ canvas.onpointerdown = e => {
   drag = { button: e.button, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, at: e.timeStamp, moved: 0, touch };
   if (e.button === 0 && mode && !anim && !chalk.held && overChalk(aimRay(e))) drag.button = -2; // arrastando o giz
   if (e.button === 0 && drag.button === 0 && placing()) { drag.button = -3; drag.placed = putCue(e); }
-  if (mode === 'treino' && e.ctrlKey && !anim) {
+  if (mode === 'treino' && (e.ctrlKey || (arranging && e.button === 0)) && !anim) {
     const p = tablePoint(e);
     moving = p && state.balls.find(b => b.in && Math.hypot(b.x - p.x, b.z - p.z) < 2 * R);
     drag.button = -1;
@@ -722,6 +787,11 @@ function overRadio(e) {
 }
 canvas.onpointerup = e => {
   lift(e);
+  if (arranging && moving && drag?.button === -1) { // soltou fora da mesa: tira a bola (a branca sempre fica)
+    const p = tablePoint(e);
+    if (moving.n && (!p || Math.abs(p.x) > 1.17 || Math.abs(p.z) > 0.61)) moving.in = false;
+    edited();
+  }
   if (drag?.button === 2 && drag.moved < 6 && overRadio(e)) openRadio(e.clientX, e.clientY);
   else if (drag?.button === 2 && drag.moved < 6 && mode && !chalking && overChalk(ray)) hold(!chalk.held); // overRadio já mirou o raio
   if (drag?.button === -3) {
@@ -846,7 +916,7 @@ function turnHead() {
 
 // ---------- laço principal ----------
 const target = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3();
-let last = performance.now(), sent = 0;
+let last = performance.now(), sent = 0, sentPull = 0, cuePull = 0;
 let wasRolling = false;
 function frame(now) {
   requestAnimationFrame(frame); // pedido já no começo: um erro num quadro não congela o jogo
@@ -882,10 +952,16 @@ function frame(now) {
   if (!anim && wasRolling) rolling(0);
   wasRolling = !!anim;
 
+  if (follow && (follow.t += dt) > FOLLOW) follow = null;
+  if (incoming) {
+    incoming.t += dt;
+    if (netStroke(incoming.t, incoming.pull, incoming.shot.power).hit) flushIncoming();
+  }
+  if (latePose && !swinging()) { people.addOther(latePose); latePose = null; }
   if (botAim) { // anima o taco do bot antes de jogar
     if (botwalk.bot.ready) botAim.t += dt; // só mira e taca depois de chegar andando
     yaw += Math.atan2(Math.sin(botAim.angle - yaw), Math.cos(botAim.angle - yaw)) * Math.min(1, dt * 3);
-    if (botAim.t > 1.8) { const { t, ...shot } = botAim; botAim = null; startShot(shot); }
+    if (botStroke(botAim.t, botAim.power).hit) { const { t, ...shot } = botAim; botAim = null; startOthersShot(shot); } // a bola sai no toque do taco
   }
 
   const cue = state.balls[0];
@@ -896,18 +972,31 @@ function frame(now) {
   if ($('chalkTxt').textContent !== tipText) $('chalkTxt').textContent = tipText;
   const shownElev = clear(yaw, elev, side, top);
   $('elevTxt').textContent = Math.round(shownElev) + '°' + (shownElev > elev + 6 ? ' (taco apoiado por cima)' : '');
-  cueStick.visible = !(topView && canAct()) && !(walk.on && myTurn()) && !(mode === 'bot' && state.turn === 1 && !botwalk.bot.ready) && !!mode && !anim && state.winner === null && cue.in;
+  cueStick.visible = !!mode && !!follow || !(topView && canAct()) && !(walk.on && myTurn()) && !(mode === 'bot' && state.turn === 1 && !botwalk.bot.ready) && !!mode && !anim && state.winner === null && cue.in;
   if (cueStick.visible) {
-    if (botAim) setCue(cue, yaw, clear(yaw, botAim.elev, 0, botAim.top), 0, botAim.top, Math.max(0, Math.sin(botAim.t * 3)) * 0.12);
-    else if (!myTurn() && remoteAim) {
-      // mostra o taco e o ponto de contato que o adversário escolheu
-      const r = remoteAim;
-      setCue(cue, r.angle, clear(r.angle, r.elev, r.side, r.top), r.side, r.top, r.pull * 0.3);
+    cuePull = 0;
+    if (follow) setCue(follow, follow.angle, follow.elev, follow.side, follow.top, cuePull = through(follow.t, follow));
+    else if (botAim) {
+      shownCue.elev = clear(yaw, botAim.elev, 0, botAim.top);
+      setCue(cue, yaw, shownCue.elev, 0, botAim.top, cuePull = botStroke(botAim.t, botAim.power).pull);
+    } else if (incoming) {
+      const s = incoming.shot;
+      shownCue.elev = clear(s.angle, s.elev, s.side, s.top);
+      setCue(cue, s.angle, shownCue.elev, s.side, s.top, cuePull = netStroke(incoming.t, incoming.pull, s.power).pull);
+    } else if (!myTurn() && remoteAim) {
+      // mostra o taco e o ponto de contato que o adversário escolheu, deslizando entre um aviso da rede e outro
+      const r = remoteAim, c = shownCue, k = r.shown ? 1 - Math.exp(-dt * 25) : 1;
+      r.shown = true;
+      c.angle += Math.atan2(Math.sin(r.angle - c.angle), Math.cos(r.angle - c.angle)) * k;
+      c.pull += (r.pull * 0.3 - c.pull) * k; c.side += (r.side - c.side) * k; c.top += (r.top - c.top) * k;
+      c.elev = clear(c.angle, r.elev, c.side, c.top);
+      setCue(cue, c.angle, c.elev, c.side, c.top, cuePull = c.pull);
       moveDot(r.side, r.top);
     }
-    else setCue(cue, yaw, shownElev, side, top, pull * 0.3);
+    else setCue(cue, yaw, shownElev, side, top, cuePull = pull * 0.3);
   }
-  if (mode === 'lan' && canAct() && now - sent > 100) { sent = now; ws.send(JSON.stringify({ type: 'aim', angle: yaw, pull, elev, side, top })); }
+  if (mode === 'lan' && canAct() && now - sent > (pull !== sentPull ? 30 : 100)) { sent = now; sentPull = pull; // no vai e vem, avisa mais vezes
+    ws.send(JSON.stringify({ type: 'aim', angle: yaw, pull, elev, side, top })); }
 
   if (!mode || anim || state.winner !== null || !state.inHand || !myTurn()) asked = false;
   else if (!asked && canAct()) { asked = true; topView = true; }
@@ -964,9 +1053,9 @@ function frame(now) {
   if (mode === 'bot') {
     const spot = botAim && !anim && state.winner === null ? people.atTable(state.balls[0], botAim.angle) : null;
     const at = botwalk.step(dt, spot, state.turn !== 1 || state.winner !== null);
-    people.addOther({ id: 'bot', name: 'Bot', sit: -1, smoking: false, drink: 0, sips: 0, tipsy: 0, chalks: 0, shooting: botwalk.bot.ready, ...at });
+    people.addOther({ id: 'bot', name: 'Bot', sit: -1, smoking: false, drink: 0, sips: 0, tipsy: 0, chalks: 0, shooting: botwalk.bot.ready || !!follow, ...at });
   } else people.removeOther('bot');
-  people.setCueLine(cueStick.visible && stand < 0.01 ? { tip: cueStick.position.clone(), back: new THREE.Vector3(-1, 0, 0).applyQuaternion(cueStick.quaternion) } : null);
+  people.setCueLine(cueStick.visible && stand < 0.01 ? { pull: cuePull, tip: cueStick.position.clone(), back: new THREE.Vector3(-1, 0, 0).applyQuaternion(cueStick.quaternion) } : null);
   people.updatePeople(dt);
   updateFicha(dt, walk.on);
   turnAlert();
