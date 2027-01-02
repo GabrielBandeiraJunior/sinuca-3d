@@ -165,6 +165,7 @@ for (const power of [0.3, 1, 3.4, 6]) test(`taco: força ${power} chega na branc
   const line = { x: 1.05, y: R, z: 0, angle: 0, elev: 5, top: 0, power };
   assert.ok(through(0, line) > -1e-9 && through(0.4, line) < 0 && through(0.4, line) >= -0.0703);
 });
+test('treino: a branca vai para qualquer lugar da mesa, em qualquer jogo', () => { for (const game of ['bola8', 'snooker']) { const s = newState(0, game); s.balls = [s.balls[0]]; assert.ok(!place(s, 0.9, 0.4)); s.free = true; assert.ok(place(s, 0.9, 0.4) && place(s, -0.9, -0.4)); assert.ok(!place(s, 1.12, 0)); } });
 test('taco: sem recuo visível a bola sai na hora', () => assert.equal(netStroke(0, 0, 3).hit, true));
 
 process.exit(failed ? 1 : 0);

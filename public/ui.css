@@ -531,3 +531,10 @@ body:has(#tray:not([hidden])) :is(#spin, #walkbar, #strokepad) { display: none; 
 body:has(#menu:not([style*="display: none"])) #tray { display: none; }
 /* no treino livre não há dois jogadores: sem os painéis laterais, que cobriam os botões do treino */
 body:has(#arrange:not([hidden])) .side { display: none; }
+
+/* host em sala de rede, tela apertada: ferramentas só com ícone, para o painel do jogador não cobrir "Encerrar sala" */
+@media (max-width: 1500px), (max-height: 850px) {
+  #tools:has(#closeroom:not([hidden])) button { font-size: 0; width: 44px; padding: 0; }
+  #tools:has(#closeroom:not([hidden])) .ic { margin: 0; }
+  #tools:has(#closeroom:not([hidden])) kbd { display: none; }
+}

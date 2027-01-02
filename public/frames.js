@@ -1,4 +1,4 @@
-// Molduras com foto, GIF ou vídeo, em paredes, móveis ou no chão; valem para todos no mesmo servidor
+// Molduras com foto, GIF ou vídeo, em paredes, móveis ou no chão; cada uma aparece só na sala em que foi colocada
 import * as THREE from './vendor/three.module.js';
 import { scene, camera, renderer } from './scene.js';
 import { TABLE } from './shared/physics.js';
@@ -7,6 +7,8 @@ const $ = id => document.getElementById(id), canvas = renderer.domElement, ray =
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm' };
 const api = (path, options = {}) => fetch(path, { ...options, headers: { 'X-Sinuca': '1', ...options.headers } });
 const shown = new Map(); // id -> { group, item, alive }
+let room = ''; // sala atual; vazio = fora de qualquer sala
+const inRoom = path => `${path}?sala=${encodeURIComponent(room)}`;
 let placing = null, down = null, mouse = { clientX: 0, clientY: 0 };
 
 export function aimRay(e) {
@@ -95,9 +97,19 @@ function drop(id) {
   if (!entry) return;
   entry.alive = false; entry.stop?.(); scene.remove(entry.group); shown.delete(id);
 }
+// trocou de sala: some tudo da anterior (o que estava sendo colocado é descartado) e carrega as da nova
+export function setFrameRoom(key = '') {
+  if (key === room) return;
+  if (placing) finish('cancel');
+  room = key;
+  for (const id of [...shown.keys()]) drop(id);
+  sync();
+}
 async function sync() {
-  const list = await fetch('/frames').then(r => r.json()).catch(() => null);
-  if (!list) return;
+  const from = room;
+  if (!from) return;
+  const list = await fetch(inRoom('/frames')).then(r => r.json()).catch(() => null);
+  if (!list || from !== room) return;
   for (const id of shown.keys()) if (id !== placing?.item.id && !list.some(i => i.id === id)) drop(id);
   for (const item of list) {
     if (item.id === placing?.item.id) continue;
@@ -105,7 +117,7 @@ async function sync() {
     if (!entry) make(item); else { entry.item = item; arrange(entry); }
   }
 }
-setInterval(sync, 3000); sync();
+setInterval(sync, 3000);
 
 // ---------- colocar, mover, redimensionar ----------
 const help = text => { $('framehelp').textContent = text; };
@@ -124,8 +136,8 @@ async function finish(action) {
   const { entry, item, fresh, old } = placing;
   placing = null; help('');
   item.h ||= item.w * (entry.group.userData.aspect || 1);
-  if (action === 'save') await api(`/frames/${item.id}`, { method: 'PUT', body: JSON.stringify(item) });
-  else if (action === 'remove' || fresh) { drop(item.id); await api(`/frames/${item.id}`, { method: 'DELETE' }); }
+  if (action === 'save') await api(inRoom(`/frames/${item.id}`), { method: 'PUT', body: JSON.stringify(item) });
+  else if (action === 'remove' || fresh) { drop(item.id); await api(inRoom(`/frames/${item.id}`), { method: 'DELETE' }); }
   else { entry.item = old; arrange(entry); }
 }
 $('framebtn').onclick = () => { if (!placing) $('framefile').click(); };
@@ -134,9 +146,10 @@ $('framefile').onchange = async e => {
   if (!file) return;
   if (!EXT[file.type]) return alert('Use uma foto (JPG, PNG, WEBP), um GIF ou um vídeo MP4/WEBM.');
   help('Enviando...');
-  const res = await api('/frames', { method: 'POST', body: file, headers: { 'Content-Type': file.type } });
+  const from = room, res = await api(inRoom('/frames'), { method: 'POST', body: file, headers: { 'Content-Type': file.type } });
   if (!res.ok) { help(''); return alert(await res.text()); }
   const { id } = await res.json();
+  if (from !== room) { help(''); return api(`/frames/${id}?sala=${encodeURIComponent(from)}`, { method: 'DELETE' }); } // saiu da sala durante o envio
   const entry = make({ id, x: 0, y: 0.4, z: -3, nx: 0, ny: 0, nz: 1, spin: 0, w: 0.6, h: 0 });
   begin(entry, true); follow();
 };

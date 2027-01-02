@@ -17,7 +17,8 @@ export function newState(first = 0, game = 'bola8', players = 3) {
 }
 
 export function canPlace(state, x, z) {
-  return Number.isFinite(x) && Number.isFinite(z) && inZone(state, x, z)
+  return Number.isFinite(x) && Number.isFinite(z)
+    && (state.free ? Math.abs(x) <= TABLE.L / 2 - R && Math.abs(z) <= TABLE.W / 2 - R : inZone(state, x, z)) // free: treino, mesa inteira
     && state.balls.every(b => !b.in || b.n === 0 || Math.hypot(b.x - x, b.z - z) >= 2 * R);
 }
 

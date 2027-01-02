@@ -22,9 +22,9 @@ function build(kind) {
   return group;
 }
 export function show(on, state) {
-  const kind = state.game === 'snooker' ? 'd' : state.anywhere ? 'all' : 'line';
+  const kind = state.free ? 'all' : state.game === 'snooker' ? 'd' : state.anywhere ? 'all' : 'line';
   if (on) zones[kind] ??= build(kind);
   for (const [key, zone] of Object.entries(zones)) zone.visible = on && key === kind;
 }
 // onde o texto manda pôr a branca
-export const where = state => state.game === 'snooker' ? 'dentro do D' : state.anywhere ? 'em qualquer lugar da mesa' : 'atrás da linha';
+export const where = state => state.game === 'snooker' && !state.free ? 'dentro do D' : state.free || state.anywhere ? 'em qualquer lugar da mesa' : 'atrás da linha';

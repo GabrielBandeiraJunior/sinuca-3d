@@ -91,7 +91,7 @@ async function videoTitle(track, changed) {
   if (info?.title) { track.title = String(info.title).slice(0, 150); changed(); }
 }
 
-// ---------- molduras (ficam no PC que hospeda) ----------
+// ---------- molduras (ficam no PC que hospeda; cada uma só na sala em que foi colocada) ----------
 const DATA = path.join(process.env.SINUCA_DATA || path.join(process.env.APPDATA || homedir(), 'Sinuca3D'), 'molduras');
 const MEDIA = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm' };
 let frames = [];
@@ -102,11 +102,28 @@ async function body(req, max) {
   for await (const chunk of req) { if ((size += chunk.length) > max) return null; chunks.push(chunk); }
   return Buffer.concat(chunks);
 }
+// sala pedida: 'sala:Nome' (em rede) ou 'bot:...', 'treino:...', 'local:...' (mesa de um navegador só)
+const roomKey = v => typeof v === 'string' && /^(sala|bot|treino|local):.{1,64}$/.test(v) ? v : '';
+const liveKey = key => key && (!key.startsWith('sala:') || rooms.has(key.slice(5))); // sala encerrada não recebe mais nada
+const uploads = new Map(); // arquivo enviado que ainda não foi fixado -> sala
+async function dropFrames(gone) {
+  const ids = [...frames.filter(f => gone(f.room ?? '')).map(f => f.id), ...[...uploads].filter(([, key]) => gone(key)).map(([id]) => id)];
+  if (!ids.length) return;
+  frames = frames.filter(f => !ids.includes(f.id)); ids.forEach(id => uploads.delete(id));
+  await saveFrames();
+  await Promise.all(ids.map(id => rm(path.join(DATA, id), { force: true }).catch(() => {})));
+}
+const framesIn = key => key ? frames.filter(f => f.room === key) : [];
 async function framesRoute(req, res, url) {
+  const key = roomKey(new URLSearchParams(req.url.split('?')[1]).get('sala'));
   const reply = (code, data, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' }); res.end(data); };
   const id = url.match(/^\/(?:frames|media)\/([a-f0-9]{16}\.(jpg|png|gif|webp|mp4|webm))$/);
   if (req.method === 'GET') {
-    if (url === '/frames') return reply(200, JSON.stringify(frames));
+    if (url === '/frames') {
+      // molduras de antes desta separação não têm sala: ficam na primeira que for aberta
+      if (liveKey(key) && frames.some(f => !f.room)) { frames.forEach(f => { f.room ||= key; }); await saveFrames(); }
+      return reply(200, JSON.stringify(framesIn(key)));
+    }
     const data = id && await readFile(path.join(DATA, id[1])).catch(() => null);
     return data ? reply(200, data, Object.keys(MEDIA).find(t => MEDIA[t] === id[2])) : reply(404, '{}');
   }
@@ -115,23 +132,30 @@ async function framesRoute(req, res, url) {
   if (req.method === 'POST' && url === '/frames') {
     const ext = MEDIA[req.headers['content-type']];
     if (!ext) return reply(415, 'Tipo de arquivo não aceito.', 'text/plain; charset=utf-8');
-    if (frames.length >= 24) return reply(409, 'Já há 24 molduras. Remova uma.', 'text/plain; charset=utf-8');
+    if (!liveKey(key)) return reply(400, 'Entre em uma sala para colocar uma moldura.', 'text/plain; charset=utf-8');
+    if (framesIn(key).length >= 24) return reply(409, 'Já há 24 molduras nesta sala. Remova uma.', 'text/plain; charset=utf-8');
+    if (frames.length >= 300) return reply(409, 'Este PC já guarda 300 molduras, somando as salas. Remova uma.', 'text/plain; charset=utf-8');
     const data = await body(req, 20e6);
     if (!data) return reply(413, 'O arquivo passa de 20 MB.', 'text/plain; charset=utf-8');
     const name = `${randomBytes(8).toString('hex')}.${ext}`;
     await mkdir(DATA, { recursive: true }); await writeFile(path.join(DATA, name), data);
+    if (!liveKey(key)) { await rm(path.join(DATA, name), { force: true }); return reply(409, 'A sala foi encerrada.', 'text/plain; charset=utf-8'); }
+    uploads.set(name, key);
     return reply(200, JSON.stringify({ id: name }));
   }
   if (!id) return reply(404, '{}');
   if (req.method === 'PUT') {
     let m; try { m = JSON.parse(await body(req, 2000)); } catch { return reply(400, '{}'); }
     const keys = ['x', 'y', 'z', 'nx', 'ny', 'nz', 'spin', 'w', 'h'];
-    if (!existsSync(path.join(DATA, id[1])) || !keys.every(k => Number.isFinite(m?.[k]) && Math.abs(m[k]) < 1000)) return reply(400, '{}');
-    const item = { id: id[1], ...Object.fromEntries(keys.map(k => [k, m[k]])) };
+    if (!existsSync(path.join(DATA, id[1])) || !liveKey(key) || !keys.every(k => Number.isFinite(m?.[k]) && Math.abs(m[k]) < 1000)) return reply(400, '{}');
+    const item = { id: id[1], room: key, ...Object.fromEntries(keys.map(k => [k, m[k]])) };
     const at = frames.findIndex(f => f.id === id[1]);
-    if (at >= 0) frames[at] = item; else if (frames.length < 24) frames.push(item);
+    if (at >= 0 && frames[at].room !== key) return reply(403, '{}'); // é de outra sala
+    if (at >= 0) frames[at] = item; else if (framesIn(key).length < 24 && frames.length < 300) frames.push(item);
+    uploads.delete(id[1]);
   } else if (req.method === 'DELETE') {
-    frames = frames.filter(f => f.id !== id[1]);
+    if (frames.some(f => f.id === id[1] && f.room !== key)) return reply(403, '{}');
+    frames = frames.filter(f => f.id !== id[1]); uploads.delete(id[1]);
     await rm(path.join(DATA, id[1]), { force: true });
   }
   await saveFrames();
@@ -177,6 +201,13 @@ const server = http.createServer(async (req, res) => {
   if (url === '/install') {
     if (req.method !== 'POST' || !isExe || !ownPage(req) || req.headers['x-sinuca'] !== '1') return res.writeHead(403).end();
     return install(process.execPath).then(() => res.writeHead(200).end('ok'), e => res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end(e.message));
+  }
+  if (url === '/encerrar') { // só a própria página do jogo neste PC
+    if (req.method !== 'POST' || !ownPage(req) || req.headers['x-sinuca'] !== '1') return res.writeHead(403).end();
+    const r = rooms.get(new URLSearchParams(req.url.split('?')[1]).get('sala'));
+    if (!r) return res.writeHead(404).end();
+    await endRoom(r).catch(() => {});
+    return res.writeHead(200).end('ok');
   }
   if (url === '/rooms') {
     const list = [...rooms.values()].map(r => ({ name: r.name, kind: 'lan', cup: r.kind === 'cup', running: !!(r.cup && !r.cup.champion), game: label(r.state.game), created: r.created, locked: !!(r.pass && r.members.size), players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }))
@@ -251,6 +282,14 @@ const newRoom = name => ({
   seats: [0, 1].map(i => ({ ws: null, token: null, name: `Jogador ${i + 1}`, wins: 0 })),
 });
 
+// encerra a sala: manda todos ao menu e apaga as molduras dela
+const closed = new Set(); // quem estava sem conexão na hora não recria a sala ao voltar
+async function endRoom(r) {
+  if (rooms.get(r.name) !== r) return;
+  rooms.delete(r.name); clearTimeout(r.expires); closed.add(r.name);
+  for (const c of r.members) { send(c, { type: 'closed' }); setTimeout(() => c.close(), 2000).unref(); }
+  await dropFrames(key => key === `sala:${r.name}`);
+}
 const send = (ws, msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
 const all = (r, msg, except) => r.members.forEach(c => c !== except && send(c, msg));
 const info = r => ({
@@ -368,7 +407,7 @@ wss.on('connection', ws => {
         const solo = [...solos.values()].find(s => s.id === m.watch);
         if (!solo) return send(ws, { type: 'denied', text: 'Essa mesa já fechou.' });
         solo.watchers.add(ws); ws.watched = solo;
-        send(ws, { type: 'welcome', seat: -1, id });
+        send(ws, { type: 'welcome', seat: -1, id, table: solo.table });
         return solo.last && send(ws, solo.last);
       }
       if (m.type === 'solo' && ['bot', 'treino', 'local'].includes(m.kind)) {
@@ -376,7 +415,7 @@ wss.on('connection', ws => {
         const who = cleanName(m.name);
         return solos.set(ws, {
           id, watchers: solos.get(ws)?.watchers ?? new Set(), names: ['', ''],
-          name: who ? `Mesa de ${who}` : `Mesa ${id}`, kind: m.kind, level: ['facil', 'medio', 'dificil'].includes(m.level) ? m.level : 'medio',
+          name: who ? `Mesa de ${who}` : `Mesa ${id}`, kind: m.kind, table: roomKey(m.table), level: ['facil', 'medio', 'dificil'].includes(m.level) ? m.level : 'medio',
           game: label(gameName(m.game)), created: solos.get(ws)?.created ?? Date.now(), players: [], people: m.kind === 'local' ? 2 : 1,
         });
       }
@@ -388,9 +427,10 @@ wss.on('connection', ws => {
       const name = cleanName(m.room, 24) || 'Salão';
       const pass = String(m.pass ?? '').slice(0, 16);
       if (rooms.get(name)?.pass && rooms.get(name).pass !== pass && rooms.get(name).members.size) return send(ws, { type: 'denied', text: 'Senha incorreta.' });
+      if (m.back && closed.has(name) && !rooms.has(name)) return send(ws, { type: 'denied', text: 'A sala foi encerrada.' });
       if (!rooms.has(name)) {
         if (rooms.size >= 20) return ws.close();
-        rooms.set(name, newRoom(name));
+        rooms.set(name, newRoom(name)); closed.delete(name);
         rooms.get(name).game = gameName(m.game);
         rooms.get(name).state = rooms.get(name).game === 'matamata' ? waiting() : newState(0, rooms.get(name).game);
         if (m.cup && rooms.get(name).game !== 'matamata') rooms.get(name).kind = 'cup';
@@ -403,7 +443,7 @@ wss.on('connection', ws => {
       ws.who = who || `Visitante ${id}`;
       seat = r.game !== 'matamata' && (m.play || r.kind === 'cup') ? join(r, ws, m.token.slice(0, 64), who) : -1;
       if (seat >= 0) { ws.who = r.seats[seat].name; ws.seat = seat; }
-      send(ws, { type: 'welcome', seat, id });
+      send(ws, { type: 'welcome', seat, id, table: `sala:${name}` });
       send(ws, roomRadio(r));
       r.members.forEach(c => c !== ws && c.pose && send(ws, c.pose));
       return sync(r);
@@ -535,7 +575,7 @@ wss.on('connection', ws => {
     if (r.teams?.some(t => !t.length) || r.teams?.every(t => t.length < 2)) r.teams = null;
     sync(r);
     // sala vazia some depois de 10 minutos (dá tempo de reconectar)
-    if (!r.members.size) r.expires = setTimeout(() => rooms.delete(r.name), 10 * 60000).unref();
+    if (!r.members.size) r.expires = setTimeout(() => endRoom(r).catch(() => {}), 10 * 60000).unref();
   });
 });
 
@@ -566,6 +606,8 @@ server.on('error', e => {
 wss.on('error', () => {});
 
 server.once('listening', () => {
+  // jogo fechado = salas encerradas: as molduras delas saem (menos ao reiniciar por atualização, em que todos voltam)
+  if (!updated) dropFrames(key => key.startsWith('sala:')).catch(() => {});
   const ips = Object.entries(networkInterfaces()).flatMap(([name, list]) =>
     list.filter(i => i.family === 'IPv4' && !i.internal).map(i => ({ name, ip: i.address })));
   const radmin = ips.filter(i => i.ip.startsWith('26.'));

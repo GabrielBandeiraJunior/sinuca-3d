@@ -19,7 +19,7 @@ import { initFesta, setScore, chime, claps, toggleDarts, throwDart, throwingDart
 import { initFicha, setFicha, setFichaId, useFicha, updateFicha } from './ficha.js';
 import { dropBall, clearBalls, updateFloorBalls } from './floorballs.js';
 import { chalk, hold, overChalk, chalked, usedTip, dragChalk, overCube } from './chalk.js';
-import { aimRay } from './frames.js';
+import { aimRay, setFrameRoom } from './frames.js';
 import { initSocial, socialRoom, chatMessage, tableInfo } from './social.js';
 import { graphics, applyGraphics, minimal } from './graphics.js';
 import * as effects from './effects.js';
@@ -54,6 +54,7 @@ const mata = () => state.game === 'matamata';
 function newMatch() {
   const game = chosenGame(), next = newState(0, game, +$('matacount').value);
   if (next.game === 'matamata') next.names = Array.from({ length: next.players }, (_, i) => i === 0 ? myName() || (mode === 'bot' ? 'Você' : 'Jogador 1') : mode === 'bot' ? `Bot ${i}` : `Jogador ${i + 1}`);
+  next.free = mode === 'treino'; // no treino a branca vai para qualquer lugar
   myBalls = 0;
   return next;
 }
@@ -254,6 +255,7 @@ function hud() {
   else if (state.inHand && canAct()) msg += ` (bola na mão: arraste a branca ${inHandZone.where(state)}; V muda a vista)`;
   $('msg').textContent = msg;
   const inRoom = mode === 'lan' && !watching;
+  $('closeroom').hidden = !inRoom || !isHost;
   document.body.classList.toggle('walking', walk.on);
   $('matastart').hidden = !(inRoom && mata() && (!state.names || state.winner !== null));
   $('voicebtn').hidden = !(inRoom && ACCOUNTS && voiceKey);
@@ -308,7 +310,7 @@ function undo() {
 }
 function rack() {
   if (anim) return;
-  state = newState(0, chosenGame()); state.msg = 'Treino livre.'; lastShot = null;
+  state = newState(0, chosenGame()); state.free = true; state.msg = 'Treino livre.'; lastShot = null;
   syncBalls(state.balls); faceCue(); hud();
 }
 // editar a mesa (só no treino livre): arrastar qualquer bola, tirar e devolver
@@ -445,7 +447,7 @@ function start(m, lv) {
   if (mode !== start.last) wins = [0, 0];
   start.last = mode; names = [];
   if (m === 'treino') state.msg = 'Treino livre.';
-  if (m === 'lan') { seat = -1; connect(); }
+  if (m === 'lan') { seat = -1; rejoining = false; setFrameRoom(''); connect(); }
   announce();
   syncBalls(state.balls); faceCue(); hud();
 }
@@ -466,6 +468,18 @@ function toMenu() {
   $('menu').style.display = 'flex'; listRooms();
 }
 
+// encerrar sala: só na janela do PC que hospeda o jogo
+const isHost = ['localhost', '127.0.0.1'].includes(location.hostname);
+let tableName = '', rejoining = false, closing = false;
+async function closeRoom(name) {
+  if (!confirm(`Encerrar a sala "${name}"? Todos voltam ao menu e as molduras dela são apagadas.`)) return;
+  closing = true;
+  const res = await fetch(`/encerrar?sala=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'X-Sinuca': '1' } }).catch(() => null);
+  setTimeout(() => { closing = false; }, 1000);
+  if (!res?.ok) alert('Não deu para encerrar a sala.');
+  listRooms();
+}
+$('closeroom').onclick = () => closeRoom(tableName);
 function connect() {
   players = [false, false];
   ws = new WebSocket(`ws://${location.host}`);
@@ -473,7 +487,7 @@ function connect() {
   ws.onopen = async () => {
     const pass = await ticket();
     if (ws !== socket || ws.readyState !== 1) return;
-    ws.send(JSON.stringify({ type: 'join', ticket: pass, token, name: myName(), room, pass: secret, cup: cupWanted, game: chosenGame(), watch: watching, play: playing }));
+    ws.send(JSON.stringify({ type: 'join', ticket: pass, token, name: myName(), room, back: rejoining, pass: secret, cup: cupWanted, game: chosenGame(), watch: watching, play: playing }));
     if (!watching) setRadioRoom(msg => ws.readyState === 1 && ws.send(JSON.stringify({ type: 'radio', msg })));
     posed = '';
   };
@@ -485,11 +499,12 @@ function connect() {
     if (m.voice) voiceKey = m.voice;
     if (m.room) roster = m.room;
     if (m.line) tableInfo(m, seat >= 0);
-    if (m.type === 'welcome') { setFichaId(m.id); myId = m.id; }
+    if (m.type === 'welcome') { setFichaId(m.id); myId = m.id; setFrameRoom(m.table); tableName = m.table?.replace(/^sala:/, '') ?? ''; }
     if (m.score) setScore(m.score);
     if (m.type === 'dart') return otherDart(m);
     const table = 'lobby' in m ? m : null;
     if (m.type === 'denied') { toMenu(); return alert(m.text); }
+    if (m.type === 'closed') { toMenu(); if (!closing) alert('A sala foi encerrada.'); return; }
     if (m.type === 'chat') { if (m.from !== myId) ui('mensagem'); return chatMessage(m.name, m.text); }
     if (m.type === 'welcome') { seat = m.seat; setWalk(seat < 0 && !watching); }
     else if (m.type === 'pose') {
@@ -515,7 +530,7 @@ function connect() {
   ws.onclose = () => { // tenta voltar sozinho; o servidor guarda a partida
     people.clearOthers();
     endReplay(); state.msg = 'Conexão perdida. Reconectando...'; players = [false, false]; hud();
-    retry = setTimeout(connect, 2000);
+    rejoining = true; retry = setTimeout(connect, 2000);
   };
 }
 
@@ -560,13 +575,17 @@ $('menu').onclick = e => { const b = e.target.closest('button[data-mode]'); if (
 // ---------- salas ----------
 // mesas sem rede (bot, treino, mesmo PC) também avisam o servidor, para aparecer na lista
 let beacon = null, beaconRetry = 0;
+// mesa sem rede: as molduras são deste navegador, separadas por modo
+localStorage.casa ??= Math.random().toString(36).slice(2) + Date.now().toString(36);
+const soloTable = () => `${mode}:${localStorage.casa}`;
 function announce() {
+  if (mode !== 'lan') setFrameRoom(mode ? soloTable() : ''); // em rede, quem diz a sala é o servidor
   clearTimeout(beaconRetry);
   if (beacon) { beacon.onclose = null; beacon.close(); beacon = null; }
   if (!mode || mode === 'lan') return;
   beacon = new WebSocket(`ws://${location.host}`);
   mirrored = '';
-  beacon.onopen = () => beacon.send(JSON.stringify({ type: 'solo', kind: mode, level, name: myName(), game: state.game }));
+  beacon.onopen = () => beacon.send(JSON.stringify({ type: 'solo', kind: mode, table: soloTable(), level, name: myName(), game: state.game }));
   beacon.onclose = () => { beaconRetry = setTimeout(announce, 3000); };
 }
 const tell2 = msg => beacon.send(JSON.stringify(msg));
@@ -615,6 +634,7 @@ function drawRooms() {
     if (r.cup) actions.append(r.running ? go('Assistir', false) : go('Entrar no torneio', true));
     else if (r.kind === 'lan') actions.append(el('span', `${r.players.length}/2`), ...(full ? [] : [go('Entrar', true)]), go('Assistir', false));
     else actions.append(Object.assign(el('button', 'Assistir'), { type: 'button', onclick: () => { watching = r.id; room = r.name; playing = false; start('lan'); } }));
+    if (isHost && r.kind === 'lan') actions.append(Object.assign(el('button', 'Encerrar'), { type: 'button', onclick: () => closeRoom(r.name) }));
     card.append(info, actions);
     return card;
   }));
@@ -713,6 +733,11 @@ canvas.onpointerdown = e => {
     const p = tablePoint(e);
     moving = p && state.balls.find(b => b.in && Math.hypot(b.x - p.x, b.z - p.z) < 2 * R);
     drag.button = -1;
+  }
+  // treino, de cima: a branca pode ser arrastada a qualquer hora, não só quando está na mão
+  if (drag.button === 0 && topView && mode === 'treino' && lesson === null && !anim) {
+    const p = tablePoint(e), c = state.balls[0];
+    if (p && c.in && Math.hypot(c.x - p.x, c.z - p.z) < 2 * R) { moving = c; drag.button = -1; }
   }
   if (touch && drag.button === 0) drag.button = 2;
 };

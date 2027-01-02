@@ -38,12 +38,13 @@ A mesa fica num boteco, com uma mesinha e um rádio ao lado. Clique com o **bot�
 ## Salas, personagens e configurações
 
 - **Salas:** no menu, crie uma sala ou entre em uma da lista. Dois jogam; os demais entram com **Só entrar** e andam pelo bar, usam o rádio, fumam, bebem e sentam, sem mexer na mesa nem na partida. Cada sala tem sua partida e seu rádio.
+- **Encerrar sala:** no PC que hospeda, botão dentro da sala ou na lista de salas. Todos voltam ao menu. Sala vazia se encerra sozinha em 10 minutos.
 - **Passear:** tecla `F`. Ande com `W A S D` (`Shift` corre), arraste para girar a câmera e use a roda para o zoom. `V` alterna 1ª e 3ª pessoa, `E` senta ou levanta, `1` cigarro, `2` cerveja, `3` cachaça, `4` caipirinha.
 - **Tontura:** depois de 6 cervejas, 3 cachaças ou 4 caipirinhas (misturando, somam), a vista começa a balançar e o andar entorta. Passa com o tempo.
 - **Menu de mesas:** seu nome no topo, busca pelo nome, ordenação por criação ou quantidade de pessoas, filtro com/sem bot. Cada mesa mostra quantas pessoas há, o jogo e o modo. O rádio só toca para quem está numa mesa.
 - **Mesa em rede:** senha opcional, conversa e reações (tecla T), fila de próximos (quem perde dá a vez) e torneio mata-mata.
 - **Giz:** botão direito no giz (na borda da mesa) põe na mão; **G** passa na ponta do taco, que fica azul por 4 tacadas. Sem giz o taco espirra mais fácil e pega menos efeito. Dá para arrastar o giz, e o taco não o atravessa.
-- **Molduras:** botão Moldura põe foto, GIF ou vídeo nas paredes, móveis ou chão (botão direito para mover ou remover). Todos no mesmo servidor veem.
+- **Molduras:** botão Moldura põe foto, GIF ou vídeo nas paredes, móveis ou chão (botão direito para mover ou remover). Cada moldura aparece só na sala em que foi colocada, para todos que estão nela; em mesas sem rede, só naquele modo. Quando a sala é encerrada, as molduras dela são apagadas.
 - **Personagem:** pele, camisa, cabelo e penteado em Configurações. Mesas de bot e treino podem ser assistidas.
 - **PCs modestos:** em vídeo integrado o jogo começa mais leve e reduz a resolução da cena sozinho quando precisa.
 - **Efeitos visuais:** brilho das luzes, cor de boteco, sombras de contato, relevo, neon, chuva na porta, tremor nas tacadas fortes, rastro das bolas, anel na caçapa, confete na vitória, facho de luz, poeira no ar, mariposas e ventilador de teto. Dá para desligar em Configurações.
