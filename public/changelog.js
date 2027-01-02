@@ -1,5 +1,6 @@
 // Novidades por versão (mais nova em cima). Acrescente a linha antes de lançar.
 export const CHANGES = [
+  ['1.24.0', ['Sons novos: toque nos botões, aviso de mensagem no chat e som de falta', 'Gráficos: a Resolução virou uma escolha à parte da Qualidade, de Baixa (50%) a Máxima (200%) ou Automática']],
   ['1.23.0', ['Visual novo, com cara de mesa de bar: menu, placar, janelas, avisos e controles de toque redesenhados, com bolas numeradas', 'Fim de partida: os botões não ficam mais cobertos pela faixa do vencedor', 'Mata-mata em rede: sala de espera mostra quem está na mesa', 'Rádio: mostra o tempo da música e quem a adicionou; snooker: próxima bola e pontos na mesa']],
   ['1.22.0', ['Qualidade Mínima, para PC muito fraco ou sem aceleração gráfica: ligada sozinha nesse caso, ou em Configurações > Gráficos']],
   ['1.21.1', ['Celular: as quatro setas de andar aparecem e a barra de toque não cobre mais os botões do passeio']],

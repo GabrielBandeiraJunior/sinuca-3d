@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { renderer, scene, camera, lamp, ballMeshes, cueStick } from './scene.js';
 import { obstacles, chairs } from './bar.js';
-import { graphics, weakGpu, setLevel, minimal, refreshMaterials } from './graphics.js';
+import { graphics, pixelRatio, weakGpu, setLevel, minimal, refreshMaterials } from './graphics.js';
 import { fx, updateFx } from './fx.js';
 import { R } from './shared/physics.js';
 
@@ -287,16 +287,18 @@ function lower(average) {
 function adapt() {
   // tempo de verdade: o dt do jogo é limitado e faria um PC muito lento demorar minutos para ser notado
   const t = performance.now(), dt = Math.min(1, (t - previous) / 1000); previous = t;
-  if (!graphics.auto || minimal()) return void (sharp = 1); // no mínimo a resolução é fixa
+  if (graphics.res !== 'auto') sharp = 1;
+  if (minimal()) return void (sharp = 1); // no mínimo a resolução é fixa
   time += dt; count++;
   if (time < 1) return;
   const slow = time / count > 1.18 / (graphics.fps || 60);
   lower(time / count);
   calm = slow ? 0 : calm + 1;
-  if (slow) sharp = Math.max(0.55, sharp - 0.1);
+  if (graphics.res !== 'auto') sharp = 1; // resolução escolhida pelo jogador: não encolhe
+  else if (slow) sharp = Math.max(0.55, sharp - 0.1);
   else if (calm >= 8) { sharp = Math.min(1, sharp + 0.05); calm = 4; }
   // sem o passe de efeitos, quem encolhe é a própria tela do jogo
-  const ratio = Math.min(graphics.scale, Math.max(1, devicePixelRatio)) * (graphics.effects ? 1 : sharp);
+  const ratio = pixelRatio() * (graphics.effects ? 1 : sharp);
   if (Math.abs(renderer.getPixelRatio() - ratio) > 0.01) { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); }
   time = count = 0;
 }

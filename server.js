@@ -432,7 +432,7 @@ wss.on('connection', ws => {
       const text = String(m.text ?? '').replace(/[<>\n\r]/g, '').trim().slice(0, 120);
       if (!text || Date.now() - (ws.said ?? 0) < 700) return;
       ws.said = Date.now();
-      return all(r, { type: 'chat', name: ws.who, text });
+      return all(r, { type: 'chat', name: ws.who, from: ws.id, text });
     }
     if (m.type === 'line') {
       if (ws.seat >= 0 || r.cup || r.kind === 'cup' || r.teams) return;

@@ -3,7 +3,7 @@ import { label } from './icons.js';
 import * as THREE from 'three';
 import { renderer, scene, camera, cueStick, setCue, syncBalls, lamp, updateFalls } from './scene.js';
 import { R, step, isMoving } from './shared/physics.js';
-import { initSound, play, rolling, setListener } from './sound.js';
+import { initSound, play, ui, rolling, setListener } from './sound.js';
 import { prefs } from './settings.js';
 import { newState, place, beginShot, endShot, cloneState, minElevation } from './shared/game.js';
 import { GAMES, gameName, legal, randomSpot, value, STRAIGHT_TARGET } from './shared/variants.js';
@@ -234,6 +234,7 @@ function hud() {
   let msg = state.msg.replace(/Jogador ([1-5])/g, (_, n) => playerName(n - 1)).replace('Vez do Você', 'Sua vez').replace(/(para|Vez do|o) o? ?Você/g, '$1 você');
   if (msg !== lastMsg && !replaying) { // falta e vitória aparecem grandes no meio da tela
     lastMsg = msg;
+    if (mode && /\bfalta\b/i.test(msg)) ui('falta');
     if (mode && state.winner !== null) banner(result().title, true, msg);
     else if (mode && msg.startsWith('Falta')) banner(msg);
   }
@@ -429,7 +430,7 @@ function connect() {
     if (m.type === 'dart') return otherDart(m);
     const table = 'lobby' in m ? m : null;
     if (m.type === 'denied') { toMenu(); return alert(m.text); }
-    if (m.type === 'chat') return chatMessage(m.name, m.text);
+    if (m.type === 'chat') { if (m.from !== myId) ui('mensagem'); return chatMessage(m.name, m.text); }
     if (m.type === 'welcome') { seat = m.seat; setWalk(seat < 0 && !watching); }
     else if (m.type === 'pose') return people.addOther(m);
     else if (m.type === 'gone') return people.removeOther(m.id);

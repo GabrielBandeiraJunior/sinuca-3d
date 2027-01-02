@@ -3,6 +3,7 @@ const range = (name, n) => Array.from({ length: n }, (_, i) => `${name}_${i + 1}
 const SAMPLES = {
   ball: range('ball_collide_ball', 6), cushion: range('ball_collide_wall', 3), cue: range('ball_shoot', 4),
   pocket: ['ball_dropped_in_hole'], inside: ['ball_roll_in_hole'],
+  botao: ['botao'], mensagem: ['mensagem'], falta: ['falta'],
 };
 
 // modos ressonantes [frequência, decaimento(s), volume] + estalo de ruído filtrado, somados a partir de t0
@@ -63,6 +64,7 @@ export const SOUNDS = Object.keys(RECIPES);
 
 const LOUD = { ball: 0.9, cue: 0.8, miscue: 0.6, cushion: 0.65, pocket: 0.9, slate: 0.5, off: 0.8 };
 let ctx = null, bus = null, roll = null, rollTone = null, buffers = {}, samples = {};
+const loading = {};
 const lastPlay = {};
 const GROUP = { miscue: 'cue', slate: 'other', off: 'other' };
 export const volume = { master: 1, cue: 1, ball: 1, cushion: 1, pocket: 1, roll: 1, other: 1, people: 1 };
@@ -120,7 +122,7 @@ export function initSound() {
     b.copyToChannel(data, 0); buffers[n] = b;
   }
   for (const [type, names] of Object.entries(SAMPLES)) {
-    Promise.all(names.map(load)).then(list => { samples[type] = list; }).catch(e => console.warn('som sintetizado:', type, e));
+    loading[type] = Promise.all(names.map(load)).then(list => { samples[type] = list; }).catch(e => console.warn('som sintetizado:', type, e));
   }
   // rolamento no pano: ruído grave contínuo
   const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = noise.getChannelData(0);
@@ -158,6 +160,17 @@ function emit(buffer, volume, side, rate, bright, delay = 0, dur = 0) {
   src.connect(tone).connect(gain).connect(pan).connect(bus); src.start(t);
   if (dur) src.stop(t + dur);
 }
+
+// sons da interface (botão, mensagem, falta); no primeiro clique espera a gravação carregar
+const UI_LOUD = { botao: 0.45, mensagem: 0.6, falta: 0.7 };
+export function ui(name) {
+  loading[name]?.then(() => { if (samples[name]) emit(samples[name][0], UI_LOUD[name] * gainOf('other'), 0, 1, 20000); });
+}
+// todo botão faz o mesmo toque
+globalThis.document?.addEventListener('click', e => {
+  const b = e.target.closest?.('button, [role=button], input[type=button], input[type=submit], summary');
+  if (b && !b.disabled) { initSound(); ui('botao'); }
+}, true);
 
 export function rolling(totalSpeed) {
   if (rollTone) rollTone.frequency.setTargetAtTime(Math.min(900, 220 + totalSpeed * 90), ctx.currentTime, 0.08); // mais rápida, mais chiada

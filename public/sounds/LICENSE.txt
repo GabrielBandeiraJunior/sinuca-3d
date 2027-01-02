@@ -14,3 +14,5 @@ I appreciate if you can credit my work (SURAJ KISPOTTA) but it is not mandatory.
 
 --------------------------------------------------------------------------------
  
+
+botao.wav, mensagem.wav e falta.wav: fornecidos pelo dono do projeto (pasta efeitos-sonoros), fora do pacote CC0 acima.

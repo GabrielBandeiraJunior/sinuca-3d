@@ -21,6 +21,10 @@ if (oldGpu && !saved.quality) Object.assign(graphics, pick('leve'), { level: 'le
 // sem aceleração gráfica, no automático, vai direto para o mínimo
 if (software && graphics.quality === 'auto') Object.assign(graphics, pick('minimo'), { level: 'minimo' });
 graphics.level ??= weakGpu ? 'medio' : 'talo';
+// resolução é escolha à parte: os níveis de qualidade não mexem nela. Um número é fixo (1 = a da tela; acima disso,
+// desenha maior e reduz, o que alisa tudo); 'auto' segue o nível e encolhe se o PC não der conta
+graphics.res ??= weakGpu || oldGpu || software ? 'auto' : 1;
+export const pixelRatio = () => graphics.res === 'auto' ? Math.min(graphics.scale, Math.max(1, devicePixelRatio)) : devicePixelRatio * graphics.res;
 function pick(level) {
   const { fx, ...values } = LEVELS[level];
   const on = key => fx === 'tudo' || (fx === 'sem os pesados' && !['ao', 'shell', 'mirror', 'motion'].includes(key));
@@ -76,7 +80,7 @@ export function applyGraphics() {
   scene.environment = low ? null : environment;
   renderer.toneMapping = low ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
   document.body.classList.toggle('minimal', low);
-  renderer.setPixelRatio(Math.min(graphics.scale, Math.max(1, devicePixelRatio)));
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = graphics.shadows > 0;
   sun.visible = low;
@@ -104,8 +108,8 @@ export function graphicsPanel(panel) {
     for (const [value, text] of options) select.append(new Option(text, value));
     select.value = graphics[key];
     select.onchange = () => {
-      graphics[key] = typeof graphics[key] === 'number' ? +select.value : select.value;
-      if (key !== 'power' && key !== 'auto') graphics.quality = 'custom';
+      graphics[key] = select.value === 'auto' || key === 'power' ? select.value : +select.value;
+      if (key !== 'power' && key !== 'res') graphics.quality = 'custom';
       store();
       if (!reload) applyGraphics();
       else if (confirm('Essa opção só vale depois de recarregar o jogo. A partida neste PC será perdida. Recarregar agora?')) location.reload();
@@ -123,8 +127,7 @@ export function graphicsPanel(panel) {
     panel.replaceChildren(); graphicsPanel(panel); // mostra os valores que o nível escolheu
   };
   qualityRow.append('Qualidade', quality); panel.append(qualityRow);
-  choice('Resolução', 'scale', [[0.35, 'Mínima'], [0.4, 'Muito baixa'], [0.75, 'Baixa'], [1, 'Média'], [1.5, 'Alta'], [2, 'Máxima']]);
-  choice('Resolução automática', 'auto', [[1, 'Ligada'], [0, 'Desligada']]);
+  choice('Resolução', 'res', [['auto', 'Automática'], [0.5, 'Baixa (50%)'], [0.75, 'Média (75%)'], [1, 'Nativa (100%)'], [1.5, 'Alta (150%)'], [2, 'Máxima (200%)']]);
   choice('Sombras', 'shadows', [[0, 'Desligadas'], [512, 'Baixas'], [1024, 'Médias'], [2048, 'Altas']]);
   choice('Efeitos visuais', 'effects', [[1, 'Ligados'], [0, 'Desligados']]);
   choice('Limite de quadros', 'fps', [[30, '30 por segundo'], [60, '60 por segundo'], [0, 'Sem limite']]);
