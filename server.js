@@ -211,7 +211,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url === '/rooms') {
     const list = [...rooms.values()].map(r => ({ name: r.name, kind: 'lan', cup: r.kind === 'cup', running: !!(r.cup && !r.cup.champion), game: label(r.state.game), created: r.created, locked: !!(r.pass && r.members.size), players: r.seats.filter(s => s.ws).map(s => s.name), people: r.members.size }))
-      .concat([...solos.values()].map(({ watchers, last, names, ...s }) => ({ ...s, people: s.people + watchers.size })));
+      .concat([...solos.values()].map(({ watchers, last, names, table, ...s }) => ({ ...s, people: s.people + watchers.size })));
     return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(JSON.stringify(list));
   }
   if (url === '/version') {
@@ -286,7 +286,7 @@ const newRoom = name => ({
 const closed = new Set(); // quem estava sem conexão na hora não recria a sala ao voltar
 async function endRoom(r) {
   if (rooms.get(r.name) !== r) return;
-  rooms.delete(r.name); clearTimeout(r.expires); closed.add(r.name);
+  rooms.delete(r.name); closed.add(r.name);
   for (const c of r.members) { send(c, { type: 'closed' }); setTimeout(() => c.close(), 2000).unref(); }
   await dropFrames(key => key === `sala:${r.name}`);
 }
@@ -413,6 +413,7 @@ wss.on('connection', ws => {
       if (m.type === 'solo' && ['bot', 'treino', 'local'].includes(m.kind)) {
         if (solos.size >= 20 && !solos.has(ws)) return ws.close();
         const who = cleanName(m.name);
+        send(ws, { type: 'mesa', id });
         return solos.set(ws, {
           id, watchers: solos.get(ws)?.watchers ?? new Set(), names: ['', ''],
           name: who ? `Mesa de ${who}` : `Mesa ${id}`, kind: m.kind, table: roomKey(m.table), level: ['facil', 'medio', 'dificil'].includes(m.level) ? m.level : 'medio',
@@ -429,7 +430,8 @@ wss.on('connection', ws => {
       if (rooms.get(name)?.pass && rooms.get(name).pass !== pass && rooms.get(name).members.size) return send(ws, { type: 'denied', text: 'Senha incorreta.' });
       if (m.back && closed.has(name) && !rooms.has(name)) return send(ws, { type: 'denied', text: 'A sala foi encerrada.' });
       if (!rooms.has(name)) {
-        if (rooms.size >= 20) return ws.close();
+        // muitas salas: a vazia mais antiga dá lugar
+        if (rooms.size >= 20) { const empty = [...rooms.values()].find(o => !o.members.size); if (!empty) return ws.close(); await endRoom(empty).catch(() => {}); if (rooms.has(name)) return ws.close(); }
         rooms.set(name, newRoom(name)); closed.delete(name);
         rooms.get(name).game = gameName(m.game);
         rooms.get(name).state = rooms.get(name).game === 'matamata' ? waiting() : newState(0, rooms.get(name).game);
@@ -438,7 +440,6 @@ wss.on('connection', ws => {
       r = rooms.get(name);
       if (!r.members.size) r.pass = pass;
       ws.id = id; ws.token = m.token.slice(0, 64); ws.seat = -1;
-      clearTimeout(r.expires);
       r.members.add(ws);
       ws.who = who || `Visitante ${id}`;
       seat = r.game !== 'matamata' && (m.play || r.kind === 'cup') ? join(r, ws, m.token.slice(0, 64), who) : -1;
@@ -574,8 +575,7 @@ wss.on('connection', ws => {
     }
     if (r.teams?.some(t => !t.length) || r.teams?.every(t => t.length < 2)) r.teams = null;
     sync(r);
-    // sala vazia some depois de 10 minutos (dá tempo de reconectar)
-    if (!r.members.size) r.expires = setTimeout(() => endRoom(r).catch(() => {}), 10 * 60000).unref();
+    // a sala vazia continua aberta: só o botão Encerrar fecha
   });
 });
 

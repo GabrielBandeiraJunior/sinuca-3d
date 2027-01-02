@@ -578,7 +578,11 @@ let beacon = null, beaconRetry = 0;
 // mesa sem rede: as molduras são deste navegador, separadas por modo
 localStorage.casa ??= Math.random().toString(36).slice(2) + Date.now().toString(36);
 const soloTable = () => `${mode}:${localStorage.casa}`;
+let beaconId = 0; // número da minha mesa sem rede na lista
+// a mesa da lista é a que está aberta aqui, atrás do menu?
+const isMine = r => !!mode && (mode !== 'lan' ? r.id === beaconId : watching ? r.id === watching : r.kind === 'lan' && r.name === tableName);
 function announce() {
+  beaconId = 0;
   if (mode !== 'lan') setFrameRoom(mode ? soloTable() : ''); // em rede, quem diz a sala é o servidor
   clearTimeout(beaconRetry);
   if (beacon) { beacon.onclose = null; beacon.close(); beacon = null; }
@@ -586,6 +590,7 @@ function announce() {
   beacon = new WebSocket(`ws://${location.host}`);
   mirrored = '';
   beacon.onopen = () => beacon.send(JSON.stringify({ type: 'solo', kind: mode, table: soloTable(), level, name: myName(), game: state.game }));
+  beacon.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.type === 'mesa') { beaconId = m.id; listRooms(); } };
   beacon.onclose = () => { beaconRetry = setTimeout(announce, 3000); };
 }
 const tell2 = msg => beacon.send(JSON.stringify(msg));
@@ -612,7 +617,7 @@ const plain = t => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 function drawRooms() {
   const query = plain($('search').value.trim()), filter = $('filter').value;
   const list = roomData.filter(r => plain(r.name).includes(query) && (!filter || (r.kind === 'bot') === (filter === 'bot'))).sort(SORTS[$('sort').value]);
-  const next = JSON.stringify([list, roomData.length]);
+  const next = JSON.stringify([list, roomData.length, list.findIndex(isMine)]);
   if (next === drawn) return; // sem novidade: não troca os botões debaixo do mouse
   drawn = next;
   const el = (tag, text, className = '') => Object.assign(document.createElement(tag), { textContent: text, className });
@@ -631,7 +636,11 @@ function drawRooms() {
       if (pass !== null) enter(r.name, play, pass);
     } });
     // sala de torneio: quem entra compete, mesmo com os dois lugares da mesa ocupados; só com o torneio em andamento é que se assiste
-    if (r.cup) actions.append(r.running ? go('Assistir', false) : go('Entrar no torneio', true));
+    if (isMine(r)) { // entrar de novo derrubaria a partida em andamento: só fecha o menu
+      actions.append(Object.assign(el('button', 'Voltar', 'primary'), { type: 'button', onclick: () => { $('menu').style.display = 'none'; } }));
+      if (mode !== 'lan') actions.append(Object.assign(el('button', 'Encerrar'), { type: 'button', onclick: () => { if (confirm('Encerrar esta mesa? A partida em andamento acaba.')) toMenu(); } }));
+    }
+    else if (r.cup) actions.append(r.running ? go('Assistir', false) : go('Entrar no torneio', true));
     else if (r.kind === 'lan') actions.append(el('span', `${r.players.length}/2`), ...(full ? [] : [go('Entrar', true)]), go('Assistir', false));
     else actions.append(Object.assign(el('button', 'Assistir'), { type: 'button', onclick: () => { watching = r.id; room = r.name; playing = false; start('lan'); } }));
     if (isHost && r.kind === 'lan') actions.append(Object.assign(el('button', 'Encerrar'), { type: 'button', onclick: () => closeRoom(r.name) }));
@@ -873,6 +882,7 @@ addEventListener('keydown', e => {
   if (k === 'escape') {
     if (pull) { pull = 0; drag = null; }
     else $('menu').style.display = $('menu').style.display === 'none' && mode ? 'flex' : mode ? 'none' : 'flex';
+    if (!pull) listRooms();
   }
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));

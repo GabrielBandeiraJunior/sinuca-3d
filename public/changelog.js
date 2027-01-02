@@ -1,5 +1,6 @@
 // Novidades por versão (mais nova em cima). Acrescente a linha antes de lançar.
 export const CHANGES = [
+  ['1.26.1', ['Esc não faz mais perder a mesa: na lista, a sua mesa tem Voltar e Encerrar', 'Sala em rede continua aberta mesmo vazia, até alguém clicar em Encerrar ou o jogo fechar']],
   ['1.26.0', ['Molduras: cada uma aparece só na sala em que foi colocada, e é apagada quando a sala encerra', 'Encerrar sala: botão no PC que hospeda, dentro da sala e na lista de salas', 'Treino livre: a branca vai para qualquer lugar da mesa; vista de cima (V), dá para arrastá-la a qualquer hora']],
   ['1.25.0', ['Tacada do bot e do adversário: a bola sai no toque do taco, e o corpo acompanha o movimento', 'Treino livre: botão Editar mesa, para mover, tirar e devolver bolas', 'Sai a falta por bi-toque', 'Gráficos: Aceleração gráfica virou uma escolha à parte, no lugar da qualidade Mínima', 'Roda de animações: vale a fatia inteira, não só o texto', 'Fim de partida: sai a faixa grande que cobria a tela']],
   ['1.24.0', ['Sons novos: toque nos botões, aviso de mensagem no chat e som de falta', 'Gráficos: a Resolução virou uma escolha à parte da Qualidade, de Baixa (50%) a Máxima (200%) ou Automática']],
