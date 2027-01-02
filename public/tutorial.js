@@ -9,7 +9,8 @@ const STEPS = [
 let box = null, at = 0;
 function draw() {
   const [title, text] = STEPS[at];
-  box.querySelector('b').textContent = `${title}  (${at + 1}/${STEPS.length})`;
+  box.querySelector('b').textContent = title;
+  box.querySelector('.th span').textContent = `Passo ${at + 1} de ${STEPS.length}`;
   box.querySelector('p').textContent = text;
   box.querySelector('[data-next]').textContent = at === STEPS.length - 1 ? 'Jogar' : 'Próximo';
 }
@@ -18,7 +19,7 @@ export function show(again = false) {
   if (!again && localStorage.tutorial) return;
   if (!box) {
     box = Object.assign(document.createElement('div'), { id: 'tutorial', className: 'box' });
-    box.innerHTML = '<b></b><p></p><button type="button" data-next class="primary"></button> <button type="button" data-skip>Pular</button>';
+    box.innerHTML = '<div class="th"><b></b><span></span></div><p></p><div class="acts"><button type="button" data-skip>Pular</button><button type="button" data-next class="primary"></button></div>';
     box.querySelector('[data-next]').onclick = () => { if (++at < STEPS.length) draw(); else close(); };
     box.querySelector('[data-skip]').onclick = close;
     document.body.append(box);

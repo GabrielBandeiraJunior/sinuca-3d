@@ -61,7 +61,7 @@ function openLesson(i) {
   lesson = i;
   state = lessonState(); syncBalls(state.balls); faceCue(); hud();
   document.body.classList.add('lesson');
-  $('lesson').hidden = false; $('lessontitle').textContent = `${i + 1}/${LESSONS.length} · ${LESSONS[i].title}`;
+  $('lesson').hidden = false; $('lessonstep').textContent = `Lição ${i + 1} de ${LESSONS.length}`; $('lessontitle').textContent = LESSONS[i].title;
   $('lessontext').textContent = LESSONS[i].text; $('lessonresult').textContent = '';
 }
 $('lessonsbtn').onclick = () => { lesson = null; openLesson(0); };
@@ -116,13 +116,13 @@ function playerName(i) {
   return i === 0 && myName() || `Jogador ${i + 1}`;
 }
 const SNOOKER_COLORS = { 16: '#f2c200', 17: '#117a3d', 18: '#6b3a14', 19: '#1456c4', 20: '#ef7fa0', 21: '#111111' };
+const SNOOKER_NAMES = { 16: 'Amarela', 17: 'Verde', 18: 'Marrom', 19: 'Azul', 20: 'Rosa', 21: 'Preta' };
 const chosenGame = () => gameName(localStorage.game);
 const COLORS = ['', '#f2b807', '#1456c4', '#d62828', '#5a2a8c', '#f26a1b', '#117a3d', '#7a1420', '#111111'];
 function miniBall(n) {
-  if (state.game === 'snooker') return `<span class="mini" style="background:${SNOOKER_COLORS[n] ?? '#b3121b'}"><i>${n >= 16 ? value(n) : 1}</i></span>`;
-  const c = COLORS[n > 8 ? n - 8 : n];
-  const bg = n > 8 ? `linear-gradient(#f6f1e4 22%, ${c} 22% 78%, #f6f1e4 78%)` : c;
-  return `<span class="mini" style="background:${bg}"><i>${n}</i></span>`;
+  if (state.game === 'snooker') return `<span class="mini" style="--c:${SNOOKER_COLORS[n] ?? '#b3121b'}"><i>${n >= 16 ? value(n) : 1}</i></span>`;
+  const c = COLORS[n > 8 ? n - 8 : n] || '#f5efe2';
+  return `<span class="mini${n > 8 ? ' stripe' : ''}" style="--c:${c}"><i>${n || ''}</i></span>`;
 }
 // listas laterais: jogador 1 à esquerda, jogador 2 à direita
 // o que aparece embaixo do nome de cada jogador
@@ -132,16 +132,44 @@ function standing_(i) {
   if (state.game === 'bola9' || state.game === 'bola10') return state.fouls[i] ? `${state.fouls[i]} falta(s) seguida(s)` : GAMES[state.game];
   return state.groups[i];
 }
+const alive = () => Array.from({ length: state.players }, (_, i) => i).filter(i => ballsOf(state, i).length).length;
+// mata-mata em rede antes de começar: quem está na sala
+let roster = [], myId = 0;
+const lobbyMata = () => mode === 'lan' && mata() && !state.names;
+function roomCard() {
+  const card = $('roomcard');
+  card.hidden = !lobbyMata();
+  if (card.hidden) return;
+  const el = (tag, text, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+  const row = (name, tag, cls) => { const line = el('div', '', 'mrow' + cls); line.append(el('b', name), el('em', tag)); return line; };
+  const head = el('div', '', 'mhead'); head.append(el('b', 'Jogadores na mesa'), el('span', '3 a 5 jogadores'));
+  card.replaceChildren(head, ...roster.map((p, i) => row(p.id === myId ? `${p.name} (você)` : p.name, i < 5 ? 'Na mesa' : 'Espera a próxima', p.id === myId ? ' on' : '')),
+    ...(roster.length < 5 ? [el('div', 'Vaga aberta (até 5)', 'vaga')] : []));
+}
+// treino, lições e mata-mata trocam o placar de dois por um cartão
+function modeCard() {
+  const card = $('modecard');
+  let html = '';
+  if (lesson !== null) html = `<span class="mini"></span><div><b>Lições de efeito</b><small>Exercício guiado · ${LESSONS.length} lições</small></div><span class="pill">${lesson + 1} / ${LESSONS.length}</span>`;
+  else if (mode === 'treino') html = '<span class="mini" style="--c:#6b2c91"></span><div><b>Treino livre</b><small>Sem regras: pratique tacadas à vontade</small></div><span class="pill">Treino</span>';
+  else if (lobbyMata()) html = `<div><b>Mata-mata em rede · Sala de espera</b><small>${roster.length < 3 ? `Faltam ${3 - roster.length} para começar` : 'Já dá para começar: qualquer um pode clicar'}</small></div><span class="pill">${Math.min(5, roster.length)} / 5</span>`;
+  else if (mode && mata()) html = `<span class="pill gold">Mata-mata · ${state.players} jogadores</span><b></b><small>${alive()} ativos · ${state.players - alive()} fora</small>`;
+  if (card.dataset.html !== html) { card.dataset.html = html; card.innerHTML = html; }
+  const turn = card.querySelector(':scope > b');
+  if (turn) turn.textContent = `Vez de: ${playerName(state.cur)}`;
+}
 function panels() {
+  $('points').textContent = '';
   $('side1').hidden = mata();
   if (mata()) { // um painel só, com todo mundo e as bolas de cada um
     const el = $('side0'); el.className = 'box side on mata';
-    el.innerHTML = '';
+    el.innerHTML = `<div class="mhead">Jogadores e bolas<span>${alive()} / ${state.players}</span></div>`;
     for (let i = 0; i < state.players; i++) {
-      const mine = ballsOf(state, i), head = document.createElement('b'), row = document.createElement('div');
-      head.textContent = (i === state.cur ? '▶ ' : '') + playerName(i) + (mine.length ? '' : ' (fora)');
-      row.className = 'balls'; row.innerHTML = mine.map(miniBall).join('');
-      el.append(head, row);
+      const mine = ballsOf(state, i), line = document.createElement('div'), head = document.createElement('b'), row = document.createElement('div');
+      line.className = 'mrow' + (i === state.cur ? ' on' : '') + (mine.length ? '' : ' out');
+      head.textContent = (i === state.cur ? '▶ ' : '') + playerName(i);
+      row.className = 'balls'; row.innerHTML = mine.length ? mine.map(miniBall).join('') : '<em>(fora)</em>';
+      line.append(head, row); el.append(line);
     }
     return;
   }
@@ -150,10 +178,18 @@ function panels() {
     const out = state.game === 'snooker' ? [] : state.balls.filter(b => !b.in && b.n && b.n <= (state.game === 'bola9' ? 9 : state.game === 'bola10' ? 10 : 15)).map(b => b.n);
     const reds = on.filter(n => n <= 15).length;
     const table = state.game === 'snooker' ? [...(reds ? [1] : []), ...on.filter(n => n >= 16)] : on;
+    const left = reds * 8 + table.filter(n => n >= 16).reduce((a, n) => a + value(n), 0);
+    const nextName = aim.length && state.game === 'snooker' ? (aim.every(n => n <= 15) ? 'Vermelha' : aim.length > 1 ? 'Colorida' : SNOOKER_NAMES[aim[0]]) : '';
+    $('points').textContent = state.game === 'snooker' ? `Na mesa: ${left} pts possíveis` : '';
     for (let i = 0; i < 2; i++) {
       const el = $('side' + i);
+      if (state.game === 'snooker') $('p' + i).dataset.next = state.turn === i && nextName ? `Próx: ${nextName}` : 'Snooker';
       $('p' + i).dataset.ball = (state.game === 'snooker' ? table[0] : aim[0]) ?? on[0] ?? 0;
       el.className = 'box side' + (state.turn === i ? ' on' : '');
+      if (state.game === 'snooker' && state.turn === i && aim.length) {
+        el.innerHTML = `<b>${playerName(i)}</b>${standing_(i)}<small>Próxima bola</small><div class="balls big">${miniBall(aim[0])}</div><p>${nextName}${aim.every(n => n <= 15) ? ' (1 pt)' : ''}</p>`;
+        continue;
+      }
       el.innerHTML = `<b>${playerName(i)}</b>${standing_(i)}
         <small>Na mesa${state.game === 'snooker' ? ` (${reds} vermelhas)` : ` (${on.length})`}</small><div class="balls">${table.map(miniBall).join('')}</div>
         ${out.length ? `<small>Encaçapadas (${out.length})</small><div class="balls out">${out.map(miniBall).join('')}</div>` : ''}`;
@@ -177,16 +213,19 @@ function panels() {
 
 function hud() {
   panels();
+  const waiting = mode === 'lan' && !mata() && !players[1];
+  if (waiting) { $('side1').className = 'box side'; $('side1').innerHTML = '<b>Vaga aberta</b>aguardando<small>Sem jogador</small>'; }
   for (let i = 0; i < 2; i++) {
     const g = state.groups[i], who = mata() ? (i ? nextPlayer(state) : state.cur) : i;
     const box = $('p' + i), text = document.createElement('div'), name = document.createElement('div');
     const tag = (kind, content, cls = '') => Object.assign(document.createElement(kind), { textContent: content, className: cls });
-    name.append(tag('b', playerName(who)), tag('span', state.game === 'bola8' ? g || 'em aberto' : mata() ? (i ? 'próximo' : 'joga agora') : standing_(i), 'chip'));
+    name.append(tag('b', playerName(who)), tag('span', state.game === 'bola8' ? g || 'em aberto' : state.game === 'snooker' ? box.dataset.next : mata() ? (i ? 'próximo' : 'joga agora') : standing_(i), 'chip'));
     text.append(name, tag('small', mata() ? `${ballsOf(state, who).length} bola(s)` : `${wins[i]} vitória${wins[i] === 1 ? '' : 's'}`));
     box.innerHTML = miniBall(mata() ? ballsOf(state, who)[0] ?? 8 : +box.dataset.ball);
     box.append(text);
-    $('w' + i).textContent = wins[i];
+    $('w' + i).textContent = state.game === 'snooker' ? state.score[i] : wins[i];
     $('p' + i).className = 'p' + ((mata() ? !i : state.turn === i) ? ' on' : '');
+    if (i === 1 && waiting) { name.textContent = 'Esperando adversário...'; $('p1').className = 'p waiting'; text.querySelector('small').textContent = ''; }
   }
   if (state.winner !== null && !counted && mode !== 'lan' && mode !== 'treino') { counted = true; wins[state.winner] = (wins[state.winner] ?? 0) + 1;
     if (mode === 'bot') reportSolo({ game: state.game, won: state.winner === 0, balls: myBalls, opponent: mata() ? `${state.players - 1} bots` : `Bot ${level}` });
@@ -195,10 +234,17 @@ function hud() {
   let msg = state.msg.replace(/Jogador ([1-5])/g, (_, n) => playerName(n - 1)).replace('Vez do Você', 'Sua vez').replace(/(para|Vez do|o) o? ?Você/g, '$1 você');
   if (msg !== lastMsg && !replaying) { // falta e vitória aparecem grandes no meio da tela
     lastMsg = msg;
-    if (mode && (msg.startsWith('Falta') || state.winner !== null)) banner(msg, state.winner !== null);
+    if (mode && state.winner !== null) banner(result().title, true, msg);
+    else if (mode && msg.startsWith('Falta')) banner(msg);
   }
+  const over = !!mode && !replaying && state.winner !== null;
+  document.body.classList.toggle('ended', over);
+  document.body.classList.toggle('watching', !!mode && spectator() && !lobbyMata());
+  if (over) { const { lost, tag } = result(); $('endtag').textContent = tag; $('endtag').className = lost ? 'lost' : ''; }
+  modeCard(); roomCard();
+  document.body.classList.toggle('mataroom', lobbyMata());
   if (mode === 'lan' && !spectator() && !players.every(Boolean)) msg = ws?.readyState === 1 ? 'Esperando o outro jogador entrar...' : 'Conexão perdida. Reconectando...';
-  else if (spectator()) msg = mata() && state.names && !watching ? `${msg} Espere a sua vez.` : `Sala ${room}: você está assistindo.`;
+  else if (spectator() && !lobbyMata()) msg = mata() && state.names && !watching ? `${msg} Espere a sua vez.` : `Sala ${room}: você está assistindo.`;
   else if (state.inHand && canAct()) msg += ` (bola na mão: arraste a branca ${inHandZone.where(state)}; V muda a vista)`;
   $('msg').textContent = msg;
   const inRoom = mode === 'lan' && !watching;
@@ -206,13 +252,23 @@ function hud() {
   $('matastart').hidden = !(inRoom && mata() && (!state.names || state.winner !== null));
   $('voicebtn').hidden = !(inRoom && ACCOUNTS && voiceKey);
   $('again').style.display = state.winner !== null && (mata() && inRoom ? false : !spectator()) ? 'inline-block' : 'none';
-  $('tomenu').style.display = mode && state.winner !== null ? 'inline-block' : 'none';
+  $('tomenu').style.display = mode && (state.winner !== null || (spectator() && !lobbyMata()) || lesson !== null) ? 'inline-block' : 'none';
+  for (let i = 0; i < 2; i++) $('p' + i).classList.toggle('champ', state.winner === i);
   buttons();
 }
 
-function banner(text, win) {
+// quem ganhou, do ponto de vista de quem está olhando
+function result() {
+  const mine = mode === 'bot' ? 0 : mode === 'lan' && !spectator() ? seat : null;
+  if (mine === null) return { title: `${playerName(state.winner)} venceu!`, lost: false, tag: '' };
+  const won = state.winner === mine;
+  return { title: won ? 'Você venceu!' : 'Derrota', lost: !won, tag: won ? 'Vitória' : 'Derrota' };
+}
+function banner(text, win, detail) {
   const el = $('banner');
-  el.textContent = text; el.className = 'show' + (win ? ' win' : '');
+  el.textContent = text;
+  if (detail) el.replaceChildren(Object.assign(document.createElement('b'), { textContent: text }), Object.assign(document.createElement('span'), { textContent: detail }));
+  el.className = 'show' + (win ? ' win' : '') + (detail ? ' final' + (result().lost ? ' lost' : '') : '');
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => { el.className = win ? 'win' : ''; }, win ? 4000 : 2500);
 }
@@ -325,7 +381,7 @@ function start(m, lv) {
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   lesson = null; $('lesson').hidden = true; document.body.classList.remove('lesson'); verified = []; voiceKey = '';
   state = newMatch(); seat = 0; players = [true, true];
-  clearTimeout(retry); lastShot = replaying = null; counted = false; lastMsg = state.msg; $('banner').className = '';
+  clearTimeout(retry); roster = []; lastShot = replaying = null; counted = false; lastMsg = state.msg; $('banner').className = '';
   if (mode !== start.last) wins = [0, 0];
   start.last = mode; names = [];
   if (m === 'treino') state.msg = 'Treino livre.';
@@ -366,8 +422,9 @@ function connect() {
     if (m.names) { names = m.names; wins = m.wins; }
     if (m.verified) verified = m.verified;
     if (m.voice) voiceKey = m.voice;
+    if (m.room) roster = m.room;
     if (m.line) tableInfo(m, seat >= 0);
-    if (m.type === 'welcome') setFichaId(m.id);
+    if (m.type === 'welcome') { setFichaId(m.id); myId = m.id; }
     if (m.score) setScore(m.score);
     if (m.type === 'dart') return otherDart(m);
     const table = 'lobby' in m ? m : null;
@@ -507,6 +564,7 @@ $('refreshrooms').onclick = () => { drawn = ''; listRooms(); };
 $('copyurl').onclick = () => navigator.clipboard?.writeText($('friend').textContent).then(() => { $('copyurl').title = 'Copiado'; });
 $('topviewbtn').onclick = () => { if (mode && !walk.on) topView = !topView; };
 $('helpbtn').onclick = () => { $('help').hidden = !$('help').hidden; };
+$('helpclose').onclick = $('helpclose2').onclick = () => { $('help').hidden = true; };
 $('tutorialbtn').onclick = () => { $('help').hidden = true; tutorial.show(true); };
 let cupWanted = false;
 
@@ -833,6 +891,7 @@ function frame(now) {
   // o taco sobe sozinho para não atravessar bolas e tabelas
   const clear = (a, e, s = 0, t = 0) => mode && !anim && cue.in ? overCube(cue, a, Math.max(e, minElevation(state.balls, a, s, t))) : e;
   const tipText = chalk.shots ? `Giz na ponta: ${chalk.shots} tacada(s)` : 'Sem giz: espirra mais fácil';
+  if (document.body.classList.contains('touch')) { $('strokepad').style.setProperty('--pull', pull); $('padpct').textContent = Math.round(pull * 100) + '%'; }
   if ($('chalkTxt').textContent !== tipText) $('chalkTxt').textContent = tipText;
   const shownElev = clear(yaw, elev, side, top);
   $('elevTxt').textContent = Math.round(shownElev) + '°' + (shownElev > elev + 6 ? ' (taco apoiado por cima)' : '');

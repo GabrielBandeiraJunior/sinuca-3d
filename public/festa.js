@@ -1,3 +1,4 @@
+import { label } from './icons.js';
 // Extras do bar: teto, placar da noite na parede, sons de aviso e palmas, e o jogo de dardos
 import * as THREE from 'three';
 import { scene, camera } from './scene.js';
@@ -108,7 +109,16 @@ function stick(y, z, mineDart) {
   scene.add(g); darts.push(g);
   if (darts.length > 12) scene.remove(darts.shift());
 }
-const show = text => { $('dartscore').hidden = !text; $('dartscore').textContent = text; };
+// placar dos três dardos; throws = null esconde
+const show = throws => {
+  const box = $('dartscore');
+  box.hidden = !throws;
+  if (!throws) return;
+  const el = (tag, html, cls = '') => Object.assign(document.createElement(tag), { innerHTML: html, className: cls });
+  box.replaceChildren(el('div', `<b>Dardos</b><small>${throws.length === 3 ? 'Clique para jogar de novo' : 'Clique para lançar. E para sair'}</small>`),
+    ...[0, 1, 2].map(i => el('div', `<small>${i + 1}º dardo</small><b>${throws[i] ?? '–'}</b>`, 'slot')),
+    el('div', `<small>Total</small><b>${throws.reduce((a, b) => a + b, 0)}</b>`, 'total'));
+};
 export const throwingDarts = () => on;
 export const nearDarts = () => Math.hypot(people.me.x - SPOT.x, people.me.z - SPOT.z) < 0.8;
 export function initFesta(sender) { send = sender; $('dartbtn').onclick = () => toggleDarts(); }
@@ -117,7 +127,7 @@ export function toggleDarts(force = !on) {
   if (force === on) return false;
   on = force; marker.visible = on; mine = [];
   if (on) { people.me.x = SPOT.x; people.me.z = SPOT.z; }
-  show(on ? 'Clique para lançar (3 dardos). E para sair.' : '');
+  show(on ? mine : null);
   return true;
 }
 export function throwDart() {
@@ -125,8 +135,7 @@ export function throwDart() {
   const y = marker.position.y + (Math.random() - 0.5) * 0.02, z = marker.position.z + (Math.random() - 0.5) * 0.02;
   stick(y, z, true); send({ type: 'dart', y, z });
   mine.push(points(y, z));
-  const total = mine.reduce((a, b) => a + b, 0);
-  show(`Dardos: ${mine.join(' + ')} = ${total}${mine.length === 3 ? '. Clique para jogar de novo.' : ''}`);
+  show(mine);
 }
 export function otherDart(m) {
   if (!Number.isFinite(m.y) || !Number.isFinite(m.z)) return;
@@ -144,7 +153,7 @@ export function updateFesta(dt, walking, eye, target) {
   }
   if (on && !walking) toggleDarts(false);
   $('dartbtn').hidden = !walking || !(on || nearDarts());
-  $('dartbtn').textContent = on ? 'Sair dos dardos (E)' : 'Jogar dardos (E)';
+  label($('dartbtn'), 'target', on ? 'Sair dos dardos (E)' : 'Jogar dardos (E)');
   if (!on) return false;
   eye.set(SPOT.x - 0.1, CENTER + 0.04, 0); target.set(WALL, CENTER, 0);
   ray.setFromCamera(mouse, camera);

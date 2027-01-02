@@ -32,11 +32,8 @@ export const radioError = text => { note.textContent = text; };
 export function show(next) { state = next; receivedAt = Date.now(); draw(); apply(); }
 
 // ---------- menu ----------
-export function openRadio(x, y) {
-  panel.hidden = false;
-  const box = panel.getBoundingClientRect();
-  panel.style.left = Math.max(8, Math.min(x ?? 150, innerWidth - box.width - 8)) + 'px';
-  panel.style.top = Math.max(8, Math.min(y ?? 60, innerHeight - box.height - 8)) + 'px';
+export function openRadio() {
+  panel.hidden = false; // janela sempre no centro (ver ui.css)
 }
 export const closeRadio = () => { const open = !panel.hidden; panel.hidden = true; return open; };
 $('radiobtn').onclick = () => { if (!closeRadio()) openRadio(); };
@@ -65,9 +62,22 @@ function draw() {
     return li;
   }));
   $('nowplaying').textContent = current()?.title ?? (state.queue.length ? 'Parado' : 'Fila vazia: cole um link abaixo');
-  label($('playpause'), state.playing ? 'pause' : 'play');
+  label($('playpause'), state.playing ? 'pause' : 'play', state.playing ? 'Pausar' : 'Tocar');
+  $('radiostate').hidden = !(state.playing && current());
+  $('queuecap').textContent = state.queue.length ? `Fila de músicas (${state.queue.length})` : '';
+  clockTrack();
   if (document.activeElement !== $('radiovol')) $('radiovol').value = state.volume;
 }
+
+const mmss = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function clockTrack() {
+  const track = state && current();
+  if (!track) { $('tracktime').textContent = ''; return; }
+  const total = track.kind === 'audio' ? audio?.duration : yt?.getDuration?.();
+  const time = Number.isFinite(total) && total > 0 ? `${mmss(Math.min(expected(), total))} / ${mmss(total)}` : mmss(Math.max(0, expected()));
+  $('tracktime').textContent = time + (track.by ? ` · Adicionada por ${track.by}` : '');
+}
+setInterval(() => { if (!panel.hidden) clockTrack(); }, 1000);
 
 // ---------- som ----------
 const expected = () => state.pos + (state.playing ? (Date.now() - receivedAt) / 1000 : 0);

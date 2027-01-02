@@ -3,15 +3,15 @@ import * as people from './people.js';
 
 const $ = id => document.getElementById(id);
 const ITEMS = [
-  ['Aplaudir', '5', () => people.gesture(1)], ['Apontar', '6', () => people.gesture(2)], ['Zoar', '7', () => people.gesture(3)],
-  ['Cigarro', '1', () => people.smoke()], ['Cerveja', '2', () => people.drink(1)], ['Cachaça', '3', () => people.drink(2)],
-  ['Caipirinha', '4', () => people.drink(3)], ['Sentar', 'E', () => people.sit()],
+  ['Aplaudir', '5', () => people.gesture(1), 'clap'], ['Apontar', '6', () => people.gesture(2), 'point'], ['Zoar', '7', () => people.gesture(3), 'mock'],
+  ['Cigarro', '1', () => people.smoke(), 'cigarette'], ['Cerveja', '2', () => people.drink(1), 'beer'], ['Cachaça', '3', () => people.drink(2), 'cachaca'],
+  ['Caipirinha', '4', () => people.drink(3), 'caipirinha'], ['Sentar', 'E', () => people.sit(), 'chair'],
 ];
-const wheel = $('wheel');
+const wheel = $('wheel'), IDLE = 'Animações';
 let picked = null;
 
 export const closeWheel = () => { wheel.hidden = true; picked = null; };
-export function openWheel() { picked = null; $('wheelname').textContent = 'Escolha a animação'; wheel.hidden = false; }
+export function openWheel() { picked = null; $('wheelname').textContent = IDLE; wheel.hidden = false; }
 // soltar a tecla faz a opção apontada; sem nenhuma, só fecha
 export function releaseWheel() {
   if (wheel.hidden) return;
@@ -20,14 +20,16 @@ export function releaseWheel() {
   run?.();
 }
 
-ITEMS.forEach(([name, key, run], i) => {
+ITEMS.forEach(([name, key, run, icon], i) => {
   const angle = i / ITEMS.length * Math.PI * 2 - Math.PI / 2;
   const button = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
-  button.append(Object.assign(document.createElement('kbd'), { textContent: key }));
+  const top = document.createElement('span');
+  top.append(Object.assign(document.createElement('kbd'), { textContent: key }), Object.assign(new Image(), { src: `icons/${icon}.svg`, alt: '', className: 'ic solo' }));
+  button.append(top);
   button.style.left = 50 + Math.cos(angle) * 37 + '%';
   button.style.top = 50 + Math.sin(angle) * 40 + '%';
   button.onpointerenter = () => { picked = run; $('wheelname').textContent = name; };
-  button.onpointerleave = () => { picked = null; $('wheelname').textContent = 'Escolha a animação'; };
+  button.onpointerleave = () => { picked = null; $('wheelname').textContent = IDLE; };
   button.onclick = () => { closeWheel(); run(); };
   wheel.append(button);
 });

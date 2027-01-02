@@ -256,6 +256,7 @@ const all = (r, msg, except) => r.members.forEach(c => c !== except && send(c, m
 const info = r => ({
   players: r.seats.map(s => r.game === 'matamata' || !!s.ws), verified: r.seats.map(s => !!s.ws?.account), voice: r.voice, names: r.seats.map((s, i) => r.teams?.[i].map(c => c.who).join(' & ') || s.name), wins: r.seats.map(s => s.wins),
   line: r.line.map(c => c.who), cup: cupText(r), cupRoom: r.kind === 'cup', score: r.score,
+  room: r.game === 'matamata' ? [...r.members].map(c => ({ id: c.id, name: c.who })) : undefined,
   lobby: r.lobby && { teams: r.lobby.map(team => team.map(c => ({ id: c.id, name: c.who }))) },
 });
 const playing = r => r.state.winner === null && r.seats.every(s => s.ws);
@@ -416,6 +417,7 @@ wss.on('connection', ws => {
       const { radio } = r, msg = m.msg ?? {};
       const changed = () => all(r, roomRadio(r));
       if (control(radio, msg, Date.now())) {
+        if (msg.op === 'add') radio.queue.at(-1).by = ws.who;
         changed();
         if (msg.op === 'add' && radio.queue.at(-1).kind === 'yt') videoTitle(radio.queue.at(-1), changed);
       } else if (msg.op === 'add') send(ws, { type: 'radioerror', text: 'Use um link do YouTube ou um link direto de áudio (.mp3).' });

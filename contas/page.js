@@ -1,17 +1,22 @@
 // janela de cadastro e login: fica na Cloudflare (HTTPS), então a senha nunca passa pelo PC de quem hospeda a sala
 export const page = (google) => `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Conta Sinuca 3D</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@700&family=Instrument+Sans:wght@400;600&display=swap">
 <style>
-body{margin:0;font:15px system-ui,sans-serif;background:#0f1412;color:#e8eee9;display:flex;justify-content:center}
-main{width:min(340px,92vw);padding:24px 0}
-h1{font-size:22px;margin:0 0 16px}
-label{display:block;margin:10px 0 4px;font-size:13px;color:#9fb0a6}
-input{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #33423a;background:#161d1a;color:inherit;font:inherit}
-button,a.g{display:block;width:100%;box-sizing:border-box;margin-top:12px;padding:11px;border-radius:8px;border:1px solid #33423a;background:#1d2622;color:inherit;font:inherit;text-align:center;text-decoration:none;cursor:pointer}
-button.p{background:#1f7a4d;border-color:#1f7a4d}
-nav{display:flex;gap:6px}nav button{margin:0;font-size:13px;padding:8px}nav button.on{border-color:#ffd98a}
-#msg{color:#ff9b9b;min-height:1.3em;margin-top:10px}
-.code{font:700 22px ui-monospace,monospace;letter-spacing:2px;text-align:center;padding:12px;border:1px dashed #ffd98a;border-radius:8px;user-select:all}
+body{margin:0;min-height:100vh;display:flex;justify-content:center;align-items:center;font:15px "Instrument Sans","Segoe UI",system-ui,sans-serif;background:#17130f;color:#ebe0da}
+main{box-sizing:border-box;width:min(360px,92vw);margin:16px 0;padding:22px;border:2px solid #c09038;border-radius:12px;background:radial-gradient(circle at 50% 0%,rgba(129,217,161,.12),transparent 72%),repeating-linear-gradient(45deg,rgba(0,0,0,.13) 0 1px,transparent 1px 3px),#0d3a23;box-shadow:inset 0 1px 0 #ffe0a438,0 0 0 5px #2e150c,0 0 0 6.5px #7d5915,0 8px 0 5px #080301b0}
+h1{font:700 24px "Afacad Flux","Segoe UI",sans-serif;margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid #c0903859}
+label{display:block;margin:10px 0 4px;font-size:13px;font-weight:600;color:#bec9be}
+input{width:100%;box-sizing:border-box;margin-top:4px;padding:10px 12px;border-radius:8px;border:1px solid #c0903859;background:#072214;color:inherit;font:inherit;box-shadow:inset 0 2px 4px #000a}
+input:focus{outline:none;border-color:#f5be48}
+button,a.g{display:block;width:100%;box-sizing:border-box;margin-top:14px;min-height:44px;padding:10px;border-radius:999px;border:1.5px solid #b88a34;background:linear-gradient(#4e2b1c,#321910 58%,#210f09);color:#f5ebe3;font:600 14px "Instrument Sans","Segoe UI",sans-serif;text-align:center;text-decoration:none;cursor:pointer;box-shadow:inset 0 1px 0 #ffdea438,0 3px 0 #100703}
+a.g{line-height:22px}
+button.p{background:linear-gradient(#258f57,#15623a 58%,#0c4025);border:2px solid #d8a742;color:#f4fff7}
+nav{display:flex;gap:4px;padding:5px;background:#072214;border:1px solid #c0903859;border-radius:12px}
+nav button{margin:0;min-height:34px;font-size:13px;padding:6px;background:none;border-color:transparent;box-shadow:none}
+nav button.on{background:linear-gradient(#f5be48,#c89228 58%,#8a6400);border:2px solid #ffe29e;color:#231400}
+#msg{color:#ffb3b2;min-height:1.3em;margin-top:10px}
+.code{font:700 22px ui-monospace,monospace;letter-spacing:2px;text-align:center;padding:12px;border:1px dashed #f5be48;border-radius:8px;background:#072214;user-select:all}
 [hidden]{display:none}
 </style>
 <main>

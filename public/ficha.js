@@ -1,3 +1,4 @@
+import { label } from './icons.js';
 // Ficha: gaveta no balcão (fichas sem fim), ficha na mesa e os botões que flutuam sobre ela para montar a partida
 import * as THREE from 'three';
 import { scene, camera } from './scene.js';
@@ -56,28 +57,33 @@ function drawLobby() {
   if (!lobby) return;
   const el = (tag, text, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
   const [a, b] = lobby.teams, ready = a.length && a.length === b.length;
-  box.replaceChildren(el('b', 'Nova partida: 1 x 1 ou dupla x dupla'), ...lobby.teams.map((team, i) => {
+  box.replaceChildren(el('b', 'Nova partida: escolha de times'), el('p', 'Monte 1 contra 1 ou dupla contra dupla com a ficha na mesa', 'sub'), ...lobby.teams.map((team, i) => {
     const mine = team.some(p => p.id === myId), column = el('div', '', 'team');
-    column.append(el('span', `${i ? 'Time B' : 'Time A'}: ${team.map(p => p.name).join(' & ') || 'vazio'}`));
-    const join = el('button', mine ? 'Sair' : team.length >= 2 ? 'Completo' : 'Entrar', mine ? '' : 'primary');
+    const head = el('div', '', 'th');
+    head.append(el('span', i ? 'Time B' : 'Time A'), el('small', `${team.length} / 2 vagas`));
+    column.append(head, ...(team.length ? team.map(p => { const who = el('div', '', 'who'); who.append(el('span', p.name), el('em', 'Pronto')); return who; }) : [el('div', 'vazio', 'who mute')]));
+    const join = el('button', mine ? 'Sair' : team.length >= 2 ? 'Completo' : `Entrar no Time ${i ? 'B' : 'A'}`, mine ? '' : 'primary');
     join.disabled = !mine && team.length >= 2;
     join.onclick = () => send({ type: 'lobby', op: 'join', team: i });
     column.append(join);
     return column;
   }));
-  const start = el('button', ready ? `Jogar ${a.length} x ${a.length}` : 'Times do mesmo tamanho para jogar', 'primary');
+  const start = el('button', 'Começar partida', 'primary');
   start.disabled = !ready;
   start.onclick = () => send({ type: 'lobby', op: 'start' });
   const cancel = el('button', 'Cancelar');
   cancel.onclick = () => send({ type: 'lobby', op: 'cancel' });
-  box.append(start, cancel);
+  const note = el('small', ready ? `Times iguais (${a.length} vs ${a.length}): pronto para começar.` : 'Os times precisam ter o mesmo tamanho.', 'note');
+  const acts = el('div', '', 'acts');
+  acts.append(cancel, start);
+  box.append(note, acts);
 }
 
 const point = new THREE.Vector3();
 export function updateFicha(dt, walking) {
   const a = walking ? action() : null, button = $('fichabtn');
   button.hidden = !a;
-  if (a) button.textContent = a === 'take' ? 'Pegar ficha (E)' : 'Colocar ficha na mesa (E)';
+  if (a) label(button, 'table', a === 'take' ? 'Pegar ficha (E)' : 'Colocar ficha na mesa (E)');
   // a gaveta abre quando alguém chega perto para pegar
   open += ((a === 'take' ? 1 : 0) - open) * Math.min(1, dt * 6);
   drawer.position.x = DRAWER.x - open * 0.17;
@@ -87,5 +93,5 @@ export function updateFicha(dt, walking) {
   const behind = point.z > 1, box = $('lobby');
   const clamp = (v, edge) => Math.max(edge, Math.min(1 - edge, v));
   box.style.left = clamp(behind ? 0.5 : (point.x + 1) / 2, 0.22) * 100 + '%';
-  box.style.top = clamp(behind ? 0.3 : (1 - point.y) / 2, 0.24) * 100 + '%';
+  box.style.top = clamp(behind ? 0.4 : (1 - point.y) / 2, 0.36) * 100 + '%';
 }

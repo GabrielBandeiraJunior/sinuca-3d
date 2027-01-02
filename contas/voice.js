@@ -28,16 +28,28 @@ export function voiceRoutes({ one, all, run, Refused }) {
 
 export const voicePage = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Voz · Sinuca 3D</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@700&family=Instrument+Sans:wght@400;600&display=swap">
 <style>
-body{margin:0 auto;max-width:340px;padding:20px;font:15px system-ui,sans-serif;background:#0f1412;color:#e8eee9}
-h1{font-size:20px}button{width:100%;padding:11px;margin-top:10px;border-radius:8px;border:1px solid #33423a;background:#1d2622;color:inherit;font:inherit;cursor:pointer}
-button.p{background:#1f7a4d;border-color:#1f7a4d}li{padding:4px 0}#msg{color:#ffd98a}
+body{margin:0;min-height:100vh;display:flex;justify-content:center;align-items:center;font:15px "Instrument Sans","Segoe UI",system-ui,sans-serif;background:#17130f;color:#ebe0da}
+main{box-sizing:border-box;width:min(360px,92vw);margin:16px 0;padding:22px;border:2px solid #c09038;border-radius:12px;background:radial-gradient(circle at 50% 0%,rgba(129,217,161,.12),transparent 72%),repeating-linear-gradient(45deg,rgba(0,0,0,.13) 0 1px,transparent 1px 3px),#0d3a23;box-shadow:inset 0 1px 0 #ffe0a438,0 0 0 5px #2e150c,0 0 0 6.5px #7d5915,0 8px 0 5px #080301b0}
+h1{font:700 24px "Afacad Flux","Segoe UI",sans-serif;margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid #c0903859}
+label{display:block;margin:10px 0 4px;font-size:13px;font-weight:600;color:#bec9be}
+input{width:100%;box-sizing:border-box;margin-top:4px;padding:10px 12px;border-radius:8px;border:1px solid #c0903859;background:#072214;color:inherit;font:inherit;box-shadow:inset 0 2px 4px #000a}
+input:focus{outline:none;border-color:#f5be48}
+button,a.g{display:block;width:100%;box-sizing:border-box;margin-top:14px;min-height:44px;padding:10px;border-radius:999px;border:1.5px solid #b88a34;background:linear-gradient(#4e2b1c,#321910 58%,#210f09);color:#f5ebe3;font:600 14px "Instrument Sans","Segoe UI",sans-serif;text-align:center;text-decoration:none;cursor:pointer;box-shadow:inset 0 1px 0 #ffdea438,0 3px 0 #100703}
+a.g{line-height:22px}
+button.p{background:linear-gradient(#258f57,#15623a 58%,#0c4025);border:2px solid #d8a742;color:#f4fff7}
+ul{list-style:none;padding:0;margin:12px 0 0}li{margin-top:8px;padding:9px 12px;background:#072214;border:1px solid #c0903859;border-radius:10px}
+#msg{color:#f5be48;font-size:13px}
+[hidden]{display:none}
 </style>
+<main>
 <h1>Voz na sala</h1>
 <button class="p" id="join">Entrar com o microfone</button>
 <button id="mute" hidden>Desligar o microfone</button>
 <p id="msg">Deixe esta janela aberta enquanto joga.</p>
 <ul id="list"></ul>
+</main>
 <script>
 const $ = i => document.getElementById(i), q = new URLSearchParams(location.hash.slice(1));
 const id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');

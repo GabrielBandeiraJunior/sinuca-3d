@@ -5,155 +5,43 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Sinuca 3D</title>
 <link rel="icon" href="/icon.ico">
-<style>
-  body { margin: 0; overflow: hidden; background: #0b0d10; color: #eee; font: 14px system-ui, sans-serif; user-select: none; }
-  canvas { display: block; }
-  .box { position: fixed; background: rgba(10, 12, 16, .78); border-radius: 10px; padding: 10px 14px; }
-  #hud { top: 10px; left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; }
-  #msg { margin-top: 4px; color: #ffd166; }
-  .p { display: inline-block; margin: 0 14px; opacity: .55; }
-  .p.on { opacity: 1; font-weight: 700; }
-  #spin { left: 14px; bottom: 14px; text-align: center; }
-  #ball { width: 110px; height: 110px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #bbb); position: relative; cursor: crosshair; margin: 6px auto; }
-  #ball::after { content: ''; position: absolute; inset: 11%; border-radius: 50%; border: 1px dashed rgba(214, 40, 40, .7); pointer-events: none; }
-  #dot { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #d62828; transform: translate(-50%, -50%); left: 50%; top: 50%; pointer-events: none; }
-  #elev { width: 120px; }
-  #help { right: 14px; top: 10px; font-size: 12px; line-height: 1.6; max-width: 250px; }
-  .side { top: 45%; transform: translateY(-50%); width: 92px; text-align: center; opacity: .65; }
-  .side.on { opacity: 1; outline: 2px solid #ffd166; }
-  #side0 { left: 14px; }
-  #side1 { right: 14px; }
-  .side b { display: block; font-size: 13px; }
-  .side small { display: block; color: #9aa; margin: 8px 0 4px; }
-  .balls { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 24px; }
-  .mini { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset -3px -4px 6px rgba(0,0,0,.4); }
-  .mini i { font: 700 9px system-ui; font-style: normal; color: #111; background: #f6f1e4; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center; }
-  .balls.out .mini { opacity: .55; }
-  #tools { position: fixed; left: 14px; top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-  #tools button { padding: 6px 14px; font-size: 13px; }
-  #menu { overflow-y: auto; justify-content: safe center !important; }
-  #settings { z-index: 7; max-height: 82vh; overflow-y: auto; }
-  #settings h4 { margin: 8px 0 2px; color: #ffd98a; }
-  #settings select { max-width: 170px; }
-  #settings small { display: block; max-width: 300px; opacity: .8; }
-  #walkbar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 3; white-space: nowrap; }
-  #walkbar button { padding: 7px 11px; font-size: 13px; }
-  #walkbar .act, #walkbar [hidden] { display: none; }
-  .walking #walkbar .act:not([hidden]) { display: inline-block; }
-  .walking #spin, .walking #help, .walking .side { display: none; }
-  #rooms { display: flex; flex-direction: column; gap: 8px; width: 760px; max-width: 92vw; }
-  #find, #newroom { display: flex; gap: 6px; }
-  #find input, #newroom input { flex: 1; min-width: 0; }
-  #rooms input, #rooms select { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #456; background: #10151a; color: #eee; }
-  #roomlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; min-height: 150px; max-height: 40vh; overflow-y: auto; align-content: start; }
-  #roomlist p { grid-column: 1 / -1; text-align: center; }
-  .table { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 8px; border-radius: 10px; background: #151b22; border: 1px solid #2b3742; text-align: center; font-size: 13px; min-width: 0; }
-  .table svg { width: 100%; max-width: 130px; }
-  .table b, .table span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .table .mode { color: #ffd166; }
-  .dim { color: #9aa; }
-  .table button { width: 100% !important; padding: 5px; margin-top: 2px; }
-  #solo { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 92vw; }
-  #menu #solo button { width: auto; padding: 8px 14px; }
-  #newroom button { width: auto !important; }
-  #menu #check { width: auto; padding: 6px 14px; font-size: 13px; margin-right: 8px; }
-  #radio { position: fixed; width: 300px; z-index: 6; padding: 12px; border-radius: 14px; font-size: 13px; color: #f4efe0;
-    background: linear-gradient(#3a1a14f5, #1d100cf5); border: 1px solid #b08a4a; box-shadow: 0 14px 40px #000a; }
-  #radio[hidden] { display: none; }
-  #radio button { background: #5a2a1e; color: #f4efe0; border: 0; border-radius: 8px; padding: 5px 8px; font-size: 12px; cursor: pointer; }
-  #radio button:hover:enabled { background: #8c3b28; }
-  #radio button:disabled { opacity: 0.3; }
-  #radio .head { display: flex; justify-content: space-between; align-items: center; font-weight: bold; color: #ffd98a; }
-  #nowplaying { margin: 10px 0 6px; padding: 7px 10px; border-radius: 8px; background: #0e1f14; color: #7dff9a; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #radio .controls { display: flex; justify-content: center; gap: 10px; }
-  #radio .controls button { width: 44px; height: 36px; font-size: 15px; border-radius: 18px; }
-  #radio .vol { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
-  #radiovol, #link { flex: 1; min-width: 0; accent-color: #ffd98a; }
-  #queue { max-height: 30vh; overflow-y: auto; margin: 0 0 8px; padding: 0; list-style: none; }
-  #queue li { display: flex; gap: 3px; margin: 3px 0; }
-  #radio #queue .name { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #2a1510; }
-  #radio #queue .now .name { color: #7dff9a; background: #17301f; }
-  #radioform { display: flex; gap: 6px; }
-  #link { padding: 6px 8px; border-radius: 8px; border: 1px solid #b08a4a; background: #f4efe0; color: #222; }
-  #radionote:not(:empty) { margin-top: 6px; color: #ffc14d; }
-  #yt { position: fixed; left: -9999px; top: 0; width: 220px; height: 200px; } /* toca fora da tela */
-  #settings { left: 200px; top: 10px; display: none; z-index: 7; width: 300px; }
-  #settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
-  #settings input { width: 110px; }
-  #banner { position: fixed; top: 112px; left: 50%; transform: translateX(-50%); font-size: 14px; font-weight: 600; text-align: center; width: max-content; max-width: min(460px, 70vw); padding: 6px 14px; border-radius: 8px; background: rgba(120, 30, 30, .72); pointer-events: none; opacity: 0; transition: opacity .25s; }
-  #banner.win { background: rgba(20, 100, 66, .75); }
-  #banner.show { opacity: 1; }
-  #name { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #456; background: #10151a; color: #eee; width: 254px; text-align: center; }
-  #update { margin-top: 14px; text-align: center; font-size: 13px; color: #9aa; }
-  #update a { color: #7ee2a8; }
-  #update.new a { color: #111; background: #ffd166; padding: 6px 12px; border-radius: 8px; font-weight: 700; text-decoration: none; }
-  #menu { inset: 0; border-radius: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(6, 8, 10, .85); }
-  button { font: inherit; background: #1d6b45; color: #fff; border: 0; border-radius: 8px; padding: 10px 22px; cursor: pointer; }
-  #menu button { width: 280px; }
-  #again, #tomenu { margin-top: 8px; padding: 7px 16px; display: none; }
-  button { transition: transform .12s ease, filter .12s ease, background-color .2s ease; }
-  button:hover:enabled { filter: brightness(1.18); transform: translateY(-1px); }
-  button:active:enabled { transform: translateY(1px) scale(.97); }
-  @keyframes surge { from { opacity: 0; translate: 0 8px; } }
-  #menu > *, #settings, #radio, #queue li, #walkbar button { animation: surge .25s ease-out backwards; }
-  .mini { transition: transform .2s ease; }
-  .box.side.on { transition: box-shadow .3s ease; box-shadow: 0 0 18px #ffd98a55; }
-  .ic { width: 20px; height: 20px; vertical-align: -5px; margin-right: 6px; }
-  .ic.solo { margin: 0; }
-  #ver { font-size: 14px; font-weight: 400; color: #9aa; }
-  #resume { display: none; }
-  .inmatch #resume { display: block; }
-  #chat { left: 200px; bottom: 60px; width: 270px; z-index: 6; font-size: 13px; }
-  #chat[hidden] { display: none; }
-  #chat button { padding: 4px 8px; font-size: 12px; margin: 2px; }
-  #chatlog { height: 130px; overflow-y: auto; margin: 6px 0; }
-  #chatlog p { margin: 2px 0; overflow-wrap: anywhere; }
-  #say { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 8px; border: 1px solid #456; background: #10151a; color: #eee; }
-  #toast { position: fixed; left: 50%; bottom: 62px; transform: translateX(-50%); max-width: 60vw; padding: 5px 12px; border-radius: 8px; background: rgba(10, 12, 16, .7); font-size: 13px; pointer-events: none; z-index: 4; }
-  #toast:empty { display: none; }
-  #framebtn, #chalkTxt { display: none; }
-  .inmatch #framebtn { display: inline-block; }
-  .inmatch #chalkTxt { display: block; position: fixed; left: 50%; transform: translateX(-50%); top: 76px; font-size: 12px; color: #9cf; pointer-events: none; }
-  #framehelp { position: fixed; left: 50%; top: 150px; transform: translateX(-50%); padding: 6px 12px; border-radius: 8px; background: rgba(10, 12, 16, .8); font-size: 13px; z-index: 4; pointer-events: none; }
-  #framehelp:empty { display: none; }
-  #settings { width: 360px; z-index: 20; background: #12181d; }
-  #tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-  #settings #tabs button { padding: 4px 8px; font-size: 12px; width: auto; margin: 0; opacity: .7; }
-  #settings #tabs button.on { opacity: 1; outline: 1px solid #ffd98a; }
-  #settings label span { flex: 1; }
-  #settings input[type=checkbox] { width: auto; }
-  #settings ul { margin: 2px 0; padding-left: 18px; font-size: 12px; }
-</style>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@600;700&family=Instrument+Sans:wght@400;600;700&family=Spline+Sans+Mono:wght@500;600&display=swap">
 <link rel="stylesheet" href="./ui.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body>
-<div id="hud"><div class="score">
+<div id="hud"><div id="endhead"><i class="icf flag"></i><b>Fim de partida</b><span id="endtag"></span></div>
+  <div id="modecard"></div>
+  <div class="score">
     <div class="p" id="p0"></div><div class="vs"><b id="w0">0</b><em>VS</em><b id="w1">0</b></div><div class="p" id="p1"></div>
   </div>
-  <div class="status"><span id="msg"></span><span id="chalkTxt"></span></div>
-  <button id="again">Jogar de novo</button> <button id="tomenu">Voltar ao menu</button></div>
+  <div class="status"><span id="msg"></span><span id="points"></span><span id="chalkTxt"></span></div>
+  <div class="endrow"><button id="again" class="primary"><i class="icf redo"></i>Jogar de novo</button> <button id="tomenu"><i class="icf home"></i>Voltar ao menu</button></div></div>
 <div id="tools">
   <button id="gear"><img class="ic" src="icons/gear.svg" alt="">Configurações</button>
   <button id="framebtn"><img class="ic" src="icons/frame.svg" alt="">Moldura</button>
   <button id="radiobtn"><img class="ic" src="icons/radio.svg" alt="">Rádio</button>
-  <button id="chatbtn" hidden><img class="ic" src="icons/chat.svg" alt="">Conversa (T)</button>
-  <button id="replay" hidden><img class="ic" src="icons/replay.svg" alt="">Replay (R)</button>
-  <button id="undo" hidden><img class="ic" src="icons/undo.svg" alt="">Desfazer (Z)</button>
+  <button id="chatbtn" hidden><img class="ic" src="icons/chat.svg" alt="">Conversa <kbd>T</kbd></button>
+  <button id="replay" hidden><img class="ic" src="icons/replay.svg" alt="">Replay <kbd>R</kbd></button>
+  <button id="undo" hidden><img class="ic" src="icons/undo.svg" alt="">Desfazer <kbd>Z</kbd></button>
   <button id="rack" hidden>Arrumar as bolas</button>
 </div>
 <div id="topright">
-  <button id="topviewbtn" type="button"><img class="ic" src="icons/camera.svg" alt="">Vista (V)</button>
+  <button id="topviewbtn" type="button"><img class="ic" src="icons/camera.svg" alt="">Vista <kbd>V</kbd></button>
   <button id="helpbtn" type="button"><img class="ic" src="icons/keyboard.svg" alt="">Controles</button>
 </div>
 <div id="settings" class="box"></div>
 <div id="radio" hidden>
-  <div class="head"><span><img class="ic" src="icons/radio.svg" alt="">Rádio do bar</span><button id="radioclose" title="Fechar"><img class="ic solo" src="icons/close.svg" alt=""></button></div>
+  <div class="head"><span><img class="ic" src="icons/radio.svg" alt="">Rádio do bar<small>Música compartilhada por todos na sala</small></span><em id="radiostate" hidden>Tocando</em><button id="radioclose" title="Fechar"><img class="ic solo" src="icons/close.svg" alt=""></button></div>
   <div id="nowplaying"></div>
+  <div id="tracktime"></div>
   <div class="controls"><button id="prev" title="Anterior"><img class="ic solo" src="icons/prev.svg" alt=""></button><button id="playpause" title="Tocar ou pausar"><img class="ic solo" src="icons/play.svg" alt=""></button><button id="next" title="Pular"><img class="ic solo" src="icons/next.svg" alt=""></button></div>
   <label class="vol"><img class="ic" src="icons/speaker.svg" alt=""><input id="radiovol" type="range" min="0" max="1" step="0.05" title="Volume da sala"></label>
+  <label class="cap" for="link">Colar link de música</label>
+  <form id="radioform"><input id="link" placeholder="Link do YouTube ou .mp3" autocomplete="off"><button title="Adicionar à fila" class="primary">Adicionar</button></form>
+  <div class="cap" id="queuecap"></div>
   <ol id="queue"></ol>
-  <form id="radioform"><input id="link" placeholder="Link do YouTube ou .mp3" autocomplete="off"><button title="Adicionar à fila"><img class="ic solo" src="icons/plus.svg" alt=""></button></form>
   <div id="radionote"></div>
 </div>
 <div id="yt"><div id="ytplayer"></div></div>
@@ -162,18 +50,20 @@
 <div id="framehelp"></div>
 <input id="framefile" type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm" hidden>
 <div id="chat" class="box" hidden>
+  <header><h3><img class="ic" src="icons/chat.svg" alt="">Conversa da sala</h3><button id="chatclose" type="button" title="Fechar"><img class="ic solo" src="icons/close.svg" alt="Fechar"></button></header>
   <div id="line"></div><button id="linebtn" type="button">Entrar / sair da fila</button><button id="cupbtn" type="button">Começar torneio</button>
   <div id="chatlog"></div>
   <div id="reactions"><button type="button">Boa!</button><button type="button">Que isso!</button><button type="button">Kkkkk</button><button type="button">Bora!</button></div>
-  <form id="chatform"><input id="say" maxlength="120" placeholder="Escreva e dê Enter" autocomplete="off"></form>
+  <form id="chatform"><input id="say" maxlength="120" placeholder="Escreva e dê Enter" autocomplete="off"><button class="primary">Enviar</button></form>
 </div>
 <div id="lobby" hidden></div>
+<div id="roomcard" class="box" hidden></div>
 <div id="dartscore" hidden></div>
 <div id="wheel" hidden><span id="wheelname"></span></div>
 <div id="walkbar">
   <button id="fichabtn" type="button" hidden></button>
   <button id="dartbtn" type="button" hidden></button>
-  <button id="wheelbtn" type="button">Animações (G)</button>
+  <button id="wheelbtn" type="button">Animações <kbd>G</kbd></button>
   <button type="button" data-gesture="1">Aplaudir (5)</button><button type="button" data-gesture="2">Apontar (6)</button><button type="button" data-gesture="3">Zoar (7)</button>
   <button id="walkbtn" hidden></button>
   <button id="sitbtn" class="act" hidden></button>
@@ -185,21 +75,32 @@
   <button class="act" data-drink="3"><img class="ic" src="icons/caipirinha.svg" alt="">Caipirinha (4)</button>
 </div>
 <div id="side0" class="box side"></div><div id="side1" class="box side"></div>
-<div id="help" class="box" hidden><button type="button" id="tutorialbtn">Ver o tutorial</button><br>
-  <b>Botão direito</b>: girar a mira / câmera (<b>Shift</b>: ajuste fino)<br>
-  <b>A / D</b>: mira milimétrica<br>
-  <b>Botão esquerdo</b>: segure, puxe o mouse para trás e empurre para a frente; quanto mais rápido, mais forte<br>
-  <b>W / S</b>: inclinar o taco (salto, massé)<br>
-  <b>Roda</b>: zoom · <b>V</b>: vista de cima<br>
-  <b>Botão direito no rádio</b>: músicas<br>
-  <b>F</b>: passear pelo bar (<b>W A S D</b> anda, <b>E</b> senta, <b>V</b> 1ª pessoa)<br>
-  <b>Fora da sua vez</b>: arraste para girar livremente<br>
-  <b>Esc</b>: cancelar tacada / menu<br>
-  <b>Bola na mão</b>: clique na mesa, atrás da linha<br>
-  <b>Treino</b>: Ctrl + arrastar move uma bola
+<div id="help" class="box" hidden>
+  <header><h3><img class="ic" src="icons/keyboard.svg" alt="">Ajuda de controles</h3><button type="button" id="tutorialbtn" class="primary">Ver o tutorial</button><button type="button" id="helpclose" title="Fechar"><img class="ic solo" src="icons/close.svg" alt="Fechar"></button></header>
+  <dl>
+    <div><dt>Girar a mira / câmera</dt><dd><kbd>Botão direito</kbd></dd></div>
+    <div><dt>Ajuste fino</dt><dd><kbd>Shift</kbd></dd></div>
+    <div><dt>Mira milimétrica</dt><dd><kbd>A</kbd><kbd>D</kbd></dd></div>
+    <div><dt>Tacada: segure, puxe e empurre (quanto mais rápido, mais forte)</dt><dd><kbd>Botão esquerdo</kbd></dd></div>
+    <div><dt>Inclinar o taco (salto, massé)</dt><dd><kbd>W</kbd><kbd>S</kbd></dd></div>
+    <div><dt>Aproximar / afastar</dt><dd><kbd>Roda</kbd></dd></div>
+    <div><dt>Vista de cima</dt><dd><kbd>V</kbd></dd></div>
+    <div><dt>Músicas do rádio</dt><dd><kbd>Botão direito no rádio</kbd></dd></div>
+    <div><dt>Passear pelo bar</dt><dd><kbd>F</kbd></dd></div>
+    <div><dt>Andar pelo bar</dt><dd><kbd>W A S D</kbd></dd></div>
+    <div><dt>Sentar / interagir no bar</dt><dd><kbd>E</kbd></dd></div>
+    <div><dt>1ª pessoa no bar</dt><dd><kbd>V</kbd></dd></div>
+    <div><dt>Passar giz / roda de animações</dt><dd><kbd>G</kbd></dd></div>
+    <div><dt>Conversa na sala</dt><dd><kbd>T</kbd></dd></div>
+    <div><dt>Girar livremente (fora da sua vez)</dt><dd><kbd>Arrastar</kbd></dd></div>
+    <div><dt>Cancelar tacada / menu</dt><dd><kbd>Esc</kbd></dd></div>
+    <div><dt>Bola na mão: clique na mesa, atrás da linha</dt><dd><kbd>Clique</kbd></dd></div>
+    <div><dt>Treino: mover uma bola</dt><dd><kbd>Ctrl</kbd><kbd>Arrastar</kbd></dd></div>
+  </dl>
+  <footer><small>A sensibilidade da mira e da força se ajusta em Configurações.</small><button type="button" id="helpclose2">Fechar</button></footer>
 </div>
 <div id="spin" class="box">Ponto da tacada<div id="ball"><div id="dot"></div></div>
-  Inclinação <span id="elevTxt">0°</span><br><input id="elev" type="range" min="0" max="70" value="0"></div>
+  <div class="elevrow"><span>Inclinação</span><span id="elevTxt">0°</span></div><input id="elev" type="range" min="0" max="70" value="0"></div>
 <div id="profile" class="box" hidden>
   <div class="panel">
     <header><h2>Perfil</h2><button id="profileclose" type="button" class="soft">Fechar</button></header>
@@ -208,8 +109,8 @@
     <div id="profilebody"></div>
   </div>
 </div>
-<div id="lesson" class="box" hidden><b id="lessontitle"></b><p id="lessontext"></p><p id="lessonresult"></p><div><button id="lessonagain" type="button">Repetir</button> <button id="lessonnext" type="button">Próxima lição</button></div></div>
-<div id="strokepad">Puxe para baixo<br>e empurre<br>para tacar</div>
+<div id="lesson" class="box" hidden><span id="lessonstep" class="pill"></span><b id="lessontitle"></b><p id="lessontext"></p><p id="lessonresult"></p><div><button id="lessonagain" type="button">Repetir</button> <button id="lessonnext" type="button" class="primary">Próxima lição</button></div></div>
+<div id="strokepad"><span>Puxe</span><i class="track"></i><b id="padpct">0%</b><span>e empurre</span></div>
 <div id="touchbar">
   <button type="button" data-key="v">Vista</button><button type="button" data-key="f">Andar</button><button type="button" data-key="e">Usar</button><button type="button" data-key="Escape">Menu</button>
 </div>
@@ -218,14 +119,12 @@
 <div id="menu" class="box">
   <header class="wrap">
     <div class="brand"><h1>Sinuca 3D</h1> <span id="ver"></span></div>
-    <label class="player">Jogador <span class="field"><img class="ic" src="icons/person.svg" alt=""><input id="name" maxlength="16" placeholder="Seu apelido"></span></label>
-    <div id="accountbox"><div><button id="profilebtn" type="button" class="soft" hidden>Perfil</button> <button id="account" type="button" class="soft" hidden></button></div><small id="accountnote"></small></div>
+    <div class="headright"><label class="player">Jogador <span class="field"><img class="ic" src="icons/person.svg" alt=""><input id="name" maxlength="16" placeholder="Seu apelido"></span></label>
+    <div id="accountbox"><div><button id="profilebtn" type="button" class="soft" hidden>Perfil</button> <button id="account" type="button" class="soft" hidden></button></div><small id="accountnote"></small></div></div>
   </header>
   <main class="wrap">
-    <section class="col">
       <article class="card">
-        <h2>Criar sala nova</h2>
-        <p class="dim">Abra uma mesa em rede para jogar com amigos.</p>
+        <div class="cardhead"><div><h2>Criar sala nova</h2><p>Abra uma mesa em rede para jogar com amigos.</p></div></div>
         <form id="newroom">
           <label>Nome da mesa em rede<input id="roomname" placeholder="Nome da nova mesa" maxlength="24" autocomplete="off"></label>
           <label>Senha (opcional)<span class="field"><img class="ic" src="icons/lock.svg" alt=""><input id="roompass" type="password" placeholder="Vazio: mesa pública" maxlength="16" autocomplete="off"></span></label>
@@ -237,23 +136,21 @@
         <small id="phone" class="mute"></small>
       </article>
       <article class="card">
-        <h3>Jogar offline ou treinar</h3>
+        <div class="cardhead"><div><h2>Jogar offline ou treinar</h2><p>Partida local, contra o bot ou treino de efeito.</p></div></div>
         <button id="resume" type="button" class="primary">Continuar partida</button>
         <div id="solo">
           <label class="wide">Jogo<select class="gamekind"></select></label>
           <label class="wide" id="mataplayers" hidden>Jogadores no mata-mata (neste PC e contra o bot)<select id="matacount"><option>3</option><option>4</option><option>5</option></select></label>
-          <button data-mode="local" class="wide"><img class="ic" src="icons/group.svg" alt="">2 jogadores neste PC</button>
+          <button data-mode="local" class="wide primary"><img class="ic" src="icons/group.svg" alt="">2 jogadores neste PC</button>
           <button data-mode="bot" data-level="facil"><img class="ic" src="icons/bot.svg" alt="">Bot fácil</button>
           <button data-mode="bot" data-level="medio"><img class="ic" src="icons/bot.svg" alt="">Bot médio</button>
           <button data-mode="bot" data-level="dificil"><img class="ic" src="icons/bot.svg" alt="">Bot difícil</button>
-          <button id="lessonsbtn" type="button" class="wide">Lições de efeito (parada, seguida, puxada)</button>
-          <button data-mode="treino"><img class="ic" src="icons/target.svg" alt="">Treino livre</button>
+          <button id="lessonsbtn" type="button" class="wide primary">Lições de efeito (parada, seguida, puxada)</button>
+          <button data-mode="treino" class="wide"><img class="ic" src="icons/target.svg" alt="">Treino livre</button>
         </div>
-        <button id="install" type="button" class="soft" hidden>Instalar neste PC (atalho na área de trabalho)</button>
-        <button id="menugear" type="button" class="soft"><img class="ic" src="icons/gear.svg" alt="">Configurações</button>
+        <div class="menufoot"><button id="install" type="button" class="soft" hidden>Instalar neste PC (atalho na área de trabalho)</button>
+        <button id="menugear" type="button" class="soft"><img class="ic" src="icons/gear.svg" alt="">Configurações</button></div>
       </article>
-    </section>
-    <section class="col">
       <article class="card" id="rooms">
         <div class="head"><h2>Salas já abertas <span id="roomcount"></span></h2><button id="refreshrooms" type="button" class="soft" title="Atualizar lista"><img class="ic solo" src="icons/refresh.svg" alt=""></button></div>
         <div id="find">
@@ -263,7 +160,6 @@
         </div>
         <div id="roomlist"></div>
       </article>
-    </section>
   </main>
   <footer class="wrap">
     <p id="version"></p>
